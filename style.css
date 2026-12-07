@@ -75,6 +75,21 @@ h2 { font-size: clamp(2rem, 4.6vw, 4rem); }
   font: 750 clamp(.73rem, 2vw, 1.05rem)/1.2 var(--display);
   pointer-events: none;
 }
+.runner-pickup-hint {
+  position: absolute;
+  bottom: .55rem;
+  left: .6rem;
+  max-width: calc(100% - 1.2rem);
+  margin: 0;
+  padding: .2rem .48rem;
+  border-radius: 3px;
+  background: var(--cream);
+  color: var(--ink);
+  font-size: .73rem;
+  font-weight: 650;
+  pointer-events: none;
+}
+.runner-stage:has(.runner-pickup-hint:not([hidden])) .runner-render-state { bottom: 2.45rem; }
 .runner-render-state {
   position: absolute;
   right: .6rem;
@@ -115,6 +130,9 @@ h2 { font-size: clamp(2rem, 4.6vw, 4rem); }
 .runner-permalink { padding: .3rem .1rem; font-size: .88rem; }
 #runner-sound[aria-pressed=true] { border-color: var(--red); color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
 #runner-status { margin-block: 0; color: var(--soft-ink); }
+.runner-gear { color: var(--red); font-size: .86rem; font-weight: 700; }
+#runner-thermos { border-color: var(--red); color: var(--red); }
+#runner-thermos:disabled { opacity: .52; cursor: default; }
 
 .game-page.game-embed { display: flow-root; }
 .game-embed .masthead { display: none; }

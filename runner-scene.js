@@ -215,6 +215,34 @@ function strudel(textureLoaded) {
   return { mesh: pastry, filling };
 }
 
+function buildSupplies() {
+  const winch = new T.Group();
+  const steel = surface("#3d473e", .45);
+  const rope = surface("#deb371", .81);
+  addMesh(winch, bevelBox(.85, .23, .42), steel);
+  addMesh(winch, new T.CylinderGeometry(.15, .15, .52, 16).rotateZ(Math.PI / 2), rope, 0, .13);
+  for (const x of [-.29, .29]) {
+    addMesh(winch, new T.CylinderGeometry(.2, .2, .055, 16).rotateZ(Math.PI / 2), steel, x, .13);
+  }
+  addMesh(winch, new T.TorusGeometry(.09, .025, 6, 12, Math.PI * 1.65), rope, .32, -.1, .2);
+
+  const thermos = new T.Group();
+  const enamel = surface("#9b3d34");
+  const trim = surface("#dfceb2", .42);
+  addMesh(thermos, new T.CylinderGeometry(.175, .2, .61, 20), enamel);
+  addMesh(thermos, new T.CylinderGeometry(.18, .18, .125, 20), trim, 0, .35);
+  addMesh(thermos, new T.CylinderGeometry(.191, .191, .11, 20), trim, 0, -.07);
+
+  const pie = new T.Group();
+  addMesh(pie, new T.CylinderGeometry(.45, .35, .19, 20), surface("#b77836"));
+  addMesh(pie, new T.CylinderGeometry(.374, .374, .035, 20), surface("#f1cb75"), 0, .11);
+  const herb = surface("#737b48");
+  for (const [x, z] of [[-.19, -.04], [.09, -.16], [.19, .09], [-.08, .18]]) {
+    addMesh(pie, new T.BoxGeometry(.115, .022, .038), herb, x, .138, z).rotation.y = x * 7;
+  }
+  return { winch, thermos, pie };
+}
+
 export function createRunnerScene(canvas, onTexture) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "low-power" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -281,7 +309,10 @@ export function createRunnerScene(canvas, onTexture) {
   reflection.rotation.x = -Math.PI / 2;
 
   const { mesh: pastry, filling } = strudel(onTexture);
-  scene.add(pastry);
+  const { winch, thermos, pie } = buildSupplies();
+  scene.add(pastry, winch, thermos, pie);
+  const cable = addMesh(scene, new T.BoxGeometry(2.15, .034, .034), new T.MeshBasicMaterial({ color: "#e4bb70" }));
+  cable.rotation.z = -.16;
   const crumbGeometry = new T.IcosahedronGeometry(.06, 0);
   const crumbMaterial = new T.MeshBasicMaterial({ color: "#f7d185" });
   const crumbs = Array.from({ length: 10 }, () => addMesh(scene, crumbGeometry, crumbMaterial));
@@ -298,7 +329,7 @@ export function createRunnerScene(canvas, onTexture) {
     camera.updateProjectionMatrix();
   }
 
-  function draw({ jeepX, obstacleX, jumpHeight, velocity, travel, pastryTaken, mood, pickupTravel, idleBlink, flavor }) {
+  function draw({ jeepX, obstacleX, jumpHeight, velocity, travel, pastryTaken, mood, pickupTravel, idleBlink, flavor, loot = "strudel", recovering = false }) {
     const jumping = jumpHeight > 0;
     const soggy = mood === "soggy";
     car.position.set(world(jeepX), jumpHeight * .02, .23);
@@ -327,9 +358,22 @@ export function createRunnerScene(canvas, onTexture) {
     stones.instanceMatrix.needsUpdate = true;
     puddle.position.x = world(obstacleX + 24);
     reflection.position.x = puddle.position.x + .14;
-    pastry.position.set(puddle.position.x, 1.79 + Math.sin(travel * .018) * .08, .23);
+    const float = Math.sin(travel * .018) * .08;
+    pastry.visible = !pastryTaken && (loot === "strudel" || loot === "choice");
+    winch.visible = !pastryTaken && loot === "choice";
+    thermos.visible = !pastryTaken && loot === "thermos";
+    pie.visible = !pastryTaken && loot === "quiche";
+    pastry.position.set(puddle.position.x, 1.79 + float, .23);
     pastry.rotation.y = .3 + travel * .013;
-    pastry.visible = !pastryTaken;
+    winch.position.set(puddle.position.x, 2.71 + float, .23);
+    winch.rotation.y = .25;
+    thermos.position.set(puddle.position.x, 1.79 + float, .23);
+    thermos.rotation.z = -.17;
+    pie.position.set(puddle.position.x, 1.79 + float, .23);
+    pie.rotation.x = .33;
+    pie.rotation.y = .3 + travel * .013;
+    cable.visible = recovering;
+    cable.position.set(world(jeepX) + 2.03, .4, .69);
     filling.color.set(filling.map ? flavor?.textureTint ?? "#ffffff" : flavor?.fillingColor ?? "#cd923f");
     const burst = (travel - pickupTravel) / 170;
     crumbs.forEach((crumb, index) => {

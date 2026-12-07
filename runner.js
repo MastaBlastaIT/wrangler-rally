@@ -11,6 +11,7 @@
     replay: '<path d="M5 11a7 7 0 1 1 2 6m-2-6V6m0 5h5"/>',
     sound: '<path d="M4 10v4h4l4 4V6l-4 4zm12-1.5a5 5 0 0 1 0 7m2.5-9a8 8 0 0 1 0 11"/>',
     mute: '<path d="M4 10v4h4l4 4V6l-4 4zm12 0 4 4m0-4-4 4"/>',
+    thermos: '<path d="M9 8V5h6v3m-7 0h8v12H8zM8 11h8m-8 6h8"/>',
     horn: '<path d="M4 13v-2l10-4v10zm3 1 1 4h3m6-9 3-2m-3 5h4m-4 3 3 2"/>',
   };
   const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
@@ -24,6 +25,7 @@
         <canvas id="runner-track" width="720" height="245" tabindex="0" aria-label="Трасса джипа" aria-describedby="runner-help"></canvas>
         <img id="runner-intro" src="./assets/runner-intro.webp" width="1100" height="871" loading="${standalone ? "eager" : "lazy"}" alt="">
         <p id="runner-reaction" class="runner-reaction" aria-hidden="true">Когда обэд?</p>
+        <p id="runner-pickup-hint" class="runner-pickup-hint" hidden></p>
         <span id="runner-render-state" class="runner-render-state" role="status" hidden></span>
       </div>
       <div class="runner-controls">
@@ -31,6 +33,8 @@
         <button id="runner-pause" class="runner-control tool" type="button" hidden>${icon("pause")}<span>Пауза</span></button>
         <button id="runner-sound" class="runner-control tool" type="button" aria-pressed="false" hidden>${icon("mute")}<span>Звук</span></button>
         <button id="runner-horn" class="runner-control tool" type="button" hidden>${icon("horn")}<span>Посигналить</span></button>
+        <button id="runner-thermos" class="runner-control tool" type="button" aria-keyshortcuts="T" hidden>${icon("thermos")}<span>Термос · T</span></button>
+        <span id="runner-gear" class="runner-gear" hidden></span>
         ${standalone ? "" : '<a class="runner-permalink" href="./game.html">Открыть игру отдельно ↗</a>'}
         <p id="runner-status" role="status"></p>
       </div>
@@ -47,6 +51,9 @@
   const renderState = document.getElementById("runner-render-state");
   const sound = document.getElementById("runner-sound");
   const horn = document.getElementById("runner-horn");
+  const thermosButton = document.getElementById("runner-thermos");
+  const gear = document.getElementById("runner-gear");
+  const pickupHint = document.getElementById("runner-pickup-hint");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const jeep = new Image();
   const ground = 190;
@@ -107,6 +114,29 @@
     { name: "Вишнёвый штрудель", fillingColor: "#b3314d", textureTint: "#e8588a" },
     { name: "Штрудель с маком", fillingColor: "#514664", textureTint: "#9380bf" },
   ];
+  const quicheLines = phraseBank([
+    "Киш? Я думал, вы опять про музыку.",
+    "КиШ, ДДТ, Sabaton. Можно хоть до обеда без плейлиста?",
+    "Би-2? Возраст Христа!!!",
+    "Киш возьмём. Но в таблицу запишите, что это пирог.",
+  ]);
+  const route = [
+    { loot: "strudel" },
+    { loot: "thermos", roadside: "Кондуки. Видите бирюзовое озеро? Сюда я вас и звал." },
+    { loot: "choice" },
+    { loot: "strudel", roadside: "О, чёрный Jeep Renegade. Мой старый был такой же. Продал давно." },
+    { loot: "strudel" },
+    { loot: "quiche", roadside: "Поле увидели. Всё, тормози, срочно надо пофоткаться!" },
+    { loot: "choice" },
+    { loot: "strudel", roadside: "Чайхана у Бауманки. Там серьёзные люди из ректората обедают." },
+    { loot: "thermos" },
+    { loot: "strudel" },
+  ];
+  const pickupHints = {
+    thermos: "Термос · запас замедления",
+    choice: "Низкий прыжок: штрудель · высокий: лебёдка",
+    quiche: "Редкая находка · киш",
+  };
   const hornLines = [
     "Сигнал работает. Проверили.",
     "Одного раза было достаточно.",
@@ -122,7 +152,12 @@
   let jumpHeight = 0;
   let velocity = 0;
   let puddleX = width - 95;
-  let pastryTaken = false;
+  let lootTaken = false;
+  let segmentIndex = 0;
+  let hasWinch = false;
+  let hasThermos = false;
+  let slowRemaining = 0;
+  let recoveryRemaining = 0;
   let flavorIndex = 0;
   let travel = 0;
   let scene;
@@ -164,11 +199,35 @@
     ctx.fillRect(x, y, w, h);
   }
 
+  function currentLoot() {
+    const { loot } = route[segmentIndex];
+    if ((loot === "thermos" && hasThermos) || (loot === "choice" && hasWinch)) return "strudel";
+    return loot;
+  }
+
+  function updatePickupHint() {
+    const hint = lootTaken ? "" : pickupHints[currentLoot()];
+    pickupHint.textContent = hint || "";
+    pickupHint.hidden = !hint;
+  }
+
+  function updateEquipment() {
+    thermosButton.hidden = !hasThermos;
+    thermosButton.disabled = state !== "playing" || slowRemaining > 0;
+    gear.textContent = [hasWinch && "Лебёдка готова", slowRemaining > 0 && "Термос открыт"].filter(Boolean).join(" · ");
+    gear.hidden = !gear.textContent;
+  }
+
   function paint() {
+    const loot = currentLoot();
+    const recovering = recoveryRemaining > 0;
     const flavor = flavors[flavorIndex];
     if (scene) {
       const mood = state === "finished" ? "soggy" : travel - pickupTravel < 170 ? "snack" : "ready";
-      scene.draw({ jeepX, obstacleX: puddleX, jumpHeight, velocity, travel, pastryTaken, mood, pickupTravel, idleBlink, flavor });
+      scene.draw({
+        jeepX, obstacleX: puddleX, jumpHeight, velocity, travel, pastryTaken: lootTaken,
+        mood, pickupTravel, idleBlink, flavor, loot, recovering,
+      });
       return;
     }
     box("#ece2c7", 0, 0, width, height);
@@ -193,12 +252,43 @@
     ctx.fill();
     box("#a9c7bc", puddleX + 8, ground + 7, 27, 2);
 
-    if (!pastryTaken) {
+    if (recovering) {
+      ctx.strokeStyle = "#e4bb70";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(jeepX + 40, ground - 20);
+      ctx.lineTo(jeepX + 148, ground + 4);
+      ctx.stroke();
+    }
+
+    if (!lootTaken && (loot === "strudel" || loot === "choice")) {
       box("#b06b2d", puddleX + 11, ground - 95, 29, 19);
       box("#e7ad63", puddleX + 11, ground - 96, 29, 5);
       box("#fff5db", puddleX + 15, ground - 97, 7, 2);
       box("#fff5db", puddleX + 27, ground - 97, 8, 2);
       box(flavor.fillingColor, puddleX + 15, ground - 86, 21, 4);
+    }
+
+    if (!lootTaken && loot === "choice") {
+      box("#3d453b", puddleX + 9, ground - 143, 31, 16);
+      box("#dfa944", puddleX + 16, ground - 149, 16, 5);
+      box("#dfa944", puddleX + 13, ground - 138, 23, 4);
+    }
+    if (!lootTaken && loot === "thermos") {
+      box("#863b36", puddleX + 16, ground - 102, 14, 33);
+      box("#e9d4ad", puddleX + 15, ground - 108, 16, 7);
+      box("#e9d4ad", puddleX + 16, ground - 89, 14, 5);
+    }
+    if (!lootTaken && loot === "quiche") {
+      ctx.fillStyle = "#aa692e";
+      ctx.beginPath();
+      ctx.ellipse(puddleX + 24, ground - 83, 18, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#f2cd72";
+      ctx.beginPath();
+      ctx.ellipse(puddleX + 24, ground - 87, 15, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      for (let i = 0; i < 3; i++) box("#68784b", puddleX + 15 + i * 7, ground - 88 + i % 2, 3, 2);
     }
 
     if (jeep.complete && jeep.naturalWidth) {
@@ -261,6 +351,7 @@
   function endRun() {
     state = "finished";
     pause.hidden = true;
+    updateEquipment();
     if (collected > best) {
       best = collected;
       try {
@@ -276,37 +367,85 @@
     runner.dispatchEvent(new CustomEvent("rally:finished", { detail: { score: collected } }));
   }
 
-  function drawFrame(now) {
-    if (state !== "playing") return;
-    const dt = lastTime === undefined ? 0 : Math.min((now - lastTime) / 1000, 0.035);
-    lastTime = now;
-    const speed = 305 + Math.min(collected * 17, 200);
-    const previousX = puddleX;
-    travel += speed * dt;
-    puddleX -= speed * dt;
-    if (dt > 0) {
-      jumpHeight = Math.max(0, jumpHeight + velocity * dt);
-      velocity = jumpHeight > 0 ? velocity - 1350 * dt : 0;
-    }
-
-    const crossedPuddle = previousX + 24 >= jeepX && puddleX + 24 < jeepX;
-    if (crossedPuddle && jumpHeight < 34) {
-      endRun();
-      paint();
-      return;
-    }
-    if (crossedPuddle) {
-      pastryTaken = true;
+  function collectLoot() {
+    const loot = currentLoot();
+    if (loot === "choice" && jumpHeight >= 72) {
+      hasWinch = true;
+      status.textContent = "Лебёдка взята. Сама вытянет из одной лужи.";
+      speak("Трос взял. Не просили, но потом спасибо скажете.", [330, 440]);
+    } else if (loot === "thermos") {
+      hasThermos = true;
+      status.textContent = "Термос взят. Нажми T или кнопку перед прыжком.";
+      speak("Термос мой. Крышку не потеряйте.", [330, 440]);
+    } else if (loot === "quiche") {
+      pickupTravel = travel;
+      status.textContent = "Пасхалка найдена · киш";
+      speak(quicheLines(), [392, 523, 659]);
+    } else {
       pickupTravel = travel;
       collected++;
       updateScore();
       status.textContent = `+1 · ${flavors[flavorIndex].name}`;
       speak(collected === 7 ? "Сикс-севен? Я просил просто посчитать." : pickups(), [392, 523, 659]);
     }
+    updateEquipment();
+  }
+
+  function useThermos() {
+    if (state !== "playing" || !hasThermos || slowRemaining > 0) return;
+    hasThermos = false;
+    slowRemaining = 3;
+    updateEquipment();
+    status.textContent = "Трасса замедлена на 3 секунды.";
+    speak("Горячий. Не торопимся.", [330, 262]);
+  }
+
+  function drawFrame(now) {
+    if (state !== "playing") return;
+    const dt = lastTime === undefined ? 0 : Math.min((now - lastTime) / 1000, 0.035);
+    lastTime = now;
+    const slowed = slowRemaining > 0;
+    const step = dt * (slowed ? .55 : 1) * (recoveryRemaining > 0 ? .66 : 1);
+    slowRemaining = Math.max(0, slowRemaining - dt);
+    recoveryRemaining = Math.max(0, recoveryRemaining - dt);
+    if (slowed && slowRemaining === 0) {
+      updateEquipment();
+      if (status.textContent === "Трасса замедлена на 3 секунды.") status.textContent = "Обычная скорость.";
+    }
+    const speed = 305 + Math.min(collected * 17, 200);
+    const previousX = puddleX;
+    travel += speed * step;
+    puddleX -= speed * step;
+    if (step > 0) {
+      jumpHeight = Math.max(0, jumpHeight + velocity * step);
+      velocity = jumpHeight > 0 ? velocity - 1350 * step : 0;
+    }
+
+    const crossedPuddle = previousX + 24 >= jeepX && puddleX + 24 < jeepX;
+    if (crossedPuddle) {
+      lootTaken = true;
+      updatePickupHint();
+      if (jumpHeight >= 34) {
+        collectLoot();
+      } else if (hasWinch) {
+        hasWinch = false;
+        recoveryRemaining = .8;
+        updateEquipment();
+        status.textContent = "Лебёдка вытянула джип. Едем дальше!";
+        speak("Ну вот. А говорили, зачем мне лебёдка.", [246, 330, 440]);
+      } else {
+        endRun();
+        paint();
+        return;
+      }
+    }
     if (puddleX < -55) {
       puddleX = width + 15;
-      pastryTaken = false;
+      lootTaken = false;
       flavorIndex = (flavorIndex + 1) % flavors.length;
+      segmentIndex = (segmentIndex + 1) % route.length;
+      updatePickupHint();
+      if (route[segmentIndex].roadside) speak(route[segmentIndex].roadside);
     }
     paint();
     frameId = requestAnimationFrame(drawFrame);
@@ -318,6 +457,7 @@
     lastTime = undefined;
     setAction("Прыгнуть", "jump");
     pause.hidden = false;
+    updateEquipment();
     status.textContent = "";
     frameId = requestAnimationFrame(drawFrame);
   }
@@ -340,7 +480,13 @@
       jumpHeight = 0;
       velocity = 0;
       puddleX = width - 95;
-      pastryTaken = false;
+      lootTaken = false;
+      segmentIndex = 0;
+      hasWinch = false;
+      hasThermos = false;
+      slowRemaining = 0;
+      recoveryRemaining = 0;
+      updatePickupHint();
       travel = 0;
       pickupTravel = -Infinity;
       hornCount = 0;
@@ -361,6 +507,7 @@
     setAction("Продолжить", "play");
     status.textContent = "Пауза.";
     pause.hidden = true;
+    updateEquipment();
   }
 
   function finishIntro(threeDimensional) {
@@ -401,7 +548,8 @@
     });
     document.addEventListener("keydown", (event) => {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.key !== "ArrowUp" && event.key !== " ") return;
+      const opensThermos = event.code === "KeyT";
+      if (!opensThermos && event.key !== "ArrowUp" && event.key !== " ") return;
       const target = event.target;
       if (!(target instanceof Element)) return;
       const focusedGame = target === canvas || target === action;
@@ -409,10 +557,18 @@
       const onScreen = track.bottom > 0 && track.top < innerHeight;
       if (!focusedGame && (!onScreen || (!standalone && state !== "playing"))) return;
       if (!focusedGame && target.closest("a, button, input, select, textarea, summary, dialog, [contenteditable]")) return;
+      if (opensThermos && !hasThermos) return;
       event.preventDefault();
-      if (!event.repeat) activate();
+      if (!event.repeat) {
+        if (opensThermos) useThermos();
+        else activate();
+      }
     });
     action.onclick = activate;
+    thermosButton.onclick = () => {
+      useThermos();
+      canvas.focus({ preventScroll: true });
+    };
     if (globalThis.AudioContext) {
       sound.hidden = false;
       horn.hidden = false;
@@ -465,7 +621,7 @@
       renderState.hidden = false;
       const timeout = setTimeout(() => finishIntro(false), 6500);
       try {
-        const { createRunnerScene } = await import("./runner-scene.js");
+        const { createRunnerScene } = await import("./runner-scene.js?v=gear");
         if (!loadingScene) return;
         const nextCanvas = canvas.cloneNode(false);
         const nextScene = createRunnerScene(nextCanvas, paint);
