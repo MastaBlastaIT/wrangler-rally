@@ -28,6 +28,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
         run: |
           site="$RUNNER_TEMP/rally-site"
           mkdir -p "$site"
@@ -36,12 +37,16 @@ jobs:
           const fs = require("node:fs");
           const url = (process.env.SUPABASE_URL || "").trim();
           const publishableKey = (process.env.SUPABASE_PUBLISHABLE_KEY || "").trim();
+          const turnstileSiteKey = (process.env.TURNSTILE_SITE_KEY || "").trim();
+          if (turnstileSiteKey && !/^[a-zA-Z0-9_-]+$/.test(turnstileSiteKey)) {
+            throw new Error("Provide a valid public Turnstile site key.");
+          }
           if ((url || publishableKey) &&
               (!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url) || !/^sb_publishable_[a-zA-Z0-9_-]+$/.test(publishableKey))) {
             throw new Error("Provide a Supabase project URL and a publishable key.");
           }
           fs.writeFileSync(process.argv[2], "globalThis.wranglerRoomsConfig = " +
-            JSON.stringify({ url, publishableKey }) + ";\n");
+            JSON.stringify({ url, publishableKey, turnstileSiteKey }) + ";\n");
           NODE
       - uses: actions/upload-pages-artifact@v4
         with:

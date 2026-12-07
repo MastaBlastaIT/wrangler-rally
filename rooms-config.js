@@ -1,1 +1,1 @@
-globalThis.wranglerRoomsConfig = { url: "", publishableKey: "" };
+globalThis.wranglerRoomsConfig = { url: "", publishableKey: "", turnstileSiteKey: "" };

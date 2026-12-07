@@ -14,6 +14,7 @@
   const config = globalThis.wranglerRoomsConfig;
   const url = typeof config?.url === "string" ? config.url.trim() : "";
   const publishableKey = typeof config?.publishableKey === "string" ? config.publishableKey.trim() : "";
+  const turnstileSiteKey = config?.turnstileSiteKey?.trim() || "";
   const hasConfig = Boolean(url && publishableKey);
   const configIsUsable = (() => {
     if (!hasConfig) return false;
@@ -93,6 +94,7 @@
           <input id="rooms-signin-nick" name="nickname" type="text" maxlength="32" autocomplete="nickname" required placeholder="Например, Штурман">
         </div>
         <button id="rooms-signin-submit" class="primary" type="submit">Войти анонимно</button>
+        <div id="rooms-captcha" hidden></div>
         <p id="rooms-signin-error" class="rooms-form-note" role="alert" hidden></p>
         <p class="rooms-hint">Без почты и пароля. Сессия живёт в этом браузере – при очистке данных доступ к комнатам пропадёт.</p>
       </form>
@@ -225,6 +227,7 @@
       signinNick: byId("rooms-signin-nick"),
       signinSubmit: byId("rooms-signin-submit"),
       signinError: byId("rooms-signin-error"),
+      captcha: byId("rooms-captcha"),
       lobby: byId("rooms-lobby"),
       active: byId("rooms-active"),
       activeKicker: byId("rooms-active-kicker"),
@@ -931,6 +934,58 @@
     renderOwnerInvite();
   }
 
+  function loadTurnstile() {
+    if (globalThis.turnstile) return Promise.resolve(globalThis.turnstile);
+    return new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.async = true;
+      const fail = () => {
+        clearTimeout(timeout);
+        script.remove();
+        reject(new Error("Проверка Cloudflare не загрузилась. Попробуйте ещё раз."));
+      };
+      const timeout = setTimeout(fail, 15000);
+      script.onerror = fail;
+      script.onload = () => {
+        if (!globalThis.turnstile) return fail();
+        globalThis.turnstile.ready(() => {
+          clearTimeout(timeout);
+          resolve(globalThis.turnstile);
+        });
+      };
+      document.head.append(script);
+    });
+  }
+
+  async function verifyGuest() {
+    const turnstile = await loadTurnstile();
+    let widgetId;
+    let timeout;
+    els.captcha.hidden = false;
+    try {
+      return await new Promise((resolve, reject) => {
+        const fail = () => reject(new Error("Не удалось пройти проверку Cloudflare. Попробуйте ещё раз."));
+        timeout = setTimeout(fail, 120000);
+        widgetId = turnstile.render(els.captcha, {
+          sitekey: turnstileSiteKey,
+          appearance: "interaction-only",
+          size: "flexible",
+          retry: "never",
+          callback: resolve,
+          "error-callback": fail,
+          "expired-callback": fail,
+          "timeout-callback": fail,
+          "unsupported-callback": fail,
+        });
+      });
+    } finally {
+      clearTimeout(timeout);
+      if (widgetId) turnstile.remove(widgetId);
+      els.captcha.hidden = true;
+    }
+  }
+
   async function handleSignIn(event) {
     event.preventDefault();
     if (state.busy.auth || !state.client) return;
@@ -949,7 +1004,14 @@
     els.signinSubmit.textContent = "Входим…";
 
     try {
-      const { data, error } = await state.client.auth.signInAnonymously();
+      let credentials;
+      if (turnstileSiteKey) {
+        els.signinSubmit.textContent = "Проверяем…";
+        const captchaToken = await verifyGuest();
+        credentials = { options: { captchaToken } };
+        els.signinSubmit.textContent = "Входим…";
+      }
+      const { data, error } = await state.client.auth.signInAnonymously(credentials);
       if (error) throw error;
       const session = data?.session;
       if (!session) throw new Error("Anonymous sign-in returned no session.");
@@ -1296,6 +1358,9 @@
   function friendly(error, fallback) {
     const message = String(error?.message || error || "").toLowerCase();
     const code = String(error?.code || "");
+    if (message.includes("captcha") || message.includes("cloudflare")) {
+      return "Не удалось пройти проверку Cloudflare. Попробуйте ещё раз.";
+    }
     if (message.includes("anonymous") && (message.includes("disabled") || message.includes("not enabled") || message.includes("provider"))) {
       return "Анонимный вход в комнаты сейчас выключен. Одиночный рейд работает как обычно.";
     }
