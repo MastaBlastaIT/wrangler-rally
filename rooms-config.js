@@ -1,0 +1,1 @@
+globalThis.wranglerRoomsConfig = { url: "", publishableKey: "" };
