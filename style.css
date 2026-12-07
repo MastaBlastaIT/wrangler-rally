@@ -100,6 +100,28 @@ h2 { font-size: clamp(2rem, 4.6vw, 4rem); }
   font-size: .73rem;
   pointer-events: none;
 }
+.runner-geo {
+  position: absolute;
+  top: .55rem;
+  right: .6rem;
+  padding: .2rem .5rem;
+  border-radius: 3px;
+  background: var(--red);
+  color: var(--cream);
+  font-size: .73rem;
+  font-weight: 700;
+  text-decoration: none;
+  border: 1px solid var(--cream);
+}
+.runner-geo:hover, .runner-geo:focus-visible { text-decoration: underline; }
+.runner-photo {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(120% 90% at 50% 85%, rgba(255, 176, 84, .40), rgba(255, 224, 170, .18) 55%, rgba(255, 255, 255, 0) 80%);
+  z-index: 2;
+}
+.runner-stage--photo #runner-track { filter: sepia(.35) saturate(1.15) brightness(1.06); }
 #runner-track {
   display: block;
   width: 100%;

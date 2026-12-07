@@ -12,7 +12,6 @@
     sound: '<path d="M4 10v4h4l4 4V6l-4 4zm12-1.5a5 5 0 0 1 0 7m2.5-9a8 8 0 0 1 0 11"/>',
     mute: '<path d="M4 10v4h4l4 4V6l-4 4zm12 0 4 4m0-4-4 4"/>',
     thermos: '<path d="M9 8V5h6v3m-7 0h8v12H8zM8 11h8m-8 6h8"/>',
-    skip: '<path d="M5 5v14l9-7zM17 5v14"/>',
     horn: '<path d="M4 13v-2l10-4v10zm3 1 1 4h3m6-9 3-2m-3 5h4m-4 3 3 2"/>',
   };
   const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
@@ -27,6 +26,8 @@
         <img id="runner-intro" src="./assets/runner-intro.webp" width="1100" height="871" loading="${standalone ? "eager" : "lazy"}" alt="">
         <p id="runner-reaction" class="runner-reaction" aria-hidden="true">Когда обэд?</p>
         <p id="runner-pickup-hint" class="runner-pickup-hint" hidden></p>
+        <a id="runner-geo" class="runner-geo" hidden target="_blank" rel="noopener"></a>
+        <div id="runner-photo" class="runner-photo" hidden aria-hidden="true"></div>
         <span id="runner-render-state" class="runner-render-state" role="status" hidden></span>
       </div>
       <div class="runner-controls">
@@ -35,8 +36,8 @@
         <button id="runner-sound" class="runner-control tool" type="button" aria-pressed="false" hidden>${icon("mute")}<span>Звук</span></button>
         <button id="runner-horn" class="runner-control tool" type="button" hidden>${icon("horn")}<span>Посигналить</span></button>
         <button id="runner-thermos" class="runner-control tool" type="button" aria-keyshortcuts="T" hidden>${icon("thermos")}<span>Термос · T</span></button>
-        <button id="runner-skip" class="runner-control tool" type="button" aria-keyshortcuts="S" aria-pressed="false" hidden>${icon("skip")}<span>Пропустить · S</span></button>
         <span id="runner-gear" class="runner-gear" hidden></span>
+        <span id="runner-lives" class="runner-trunk" hidden></span>
         <span id="runner-trunk" class="runner-trunk" hidden></span>
         ${standalone ? "" : '<a class="runner-permalink" href="./game.html">Открыть игру отдельно ↗</a>'}
         <p id="runner-status" role="status"></p>
@@ -55,10 +56,12 @@
   const sound = document.getElementById("runner-sound");
   const horn = document.getElementById("runner-horn");
   const thermosButton = document.getElementById("runner-thermos");
-  const skipButton = document.getElementById("runner-skip");
   const gear = document.getElementById("runner-gear");
   const trunk = document.getElementById("runner-trunk");
+  const livesChip = document.getElementById("runner-lives");
   const pickupHint = document.getElementById("runner-pickup-hint");
+  const geo = document.getElementById("runner-geo");
+  const photoFlash = document.getElementById("runner-photo");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const jeep = new Image();
   const ground = 190;
@@ -94,7 +97,7 @@
   const pickups = (filling) => pickOne(filling.fiftyFifty ? [
     `${filling.name}. Кому-то шедевр, кому-то просто комки. Это рулетка.`,
     `${filling.name}. Делим 50/50: пополам радость и разочарование.`,
-    `${filling.name}. Начинка — загадка. До первого кусочка.`,
+    `${filling.name}. Начинка это загадка. До первого кусочка.`,
     `${filling.name}. Согласен с оценкой 50/50. Ставлю на свои.`,
   ] : filling.gross ? [
     `${filling.name}. Ну и аппетит у вас.`,
@@ -114,13 +117,42 @@
     "Ещё один. Чтобы после обеда за ним не ехать.",
     "Упакуйте отдельно. Я потом всё равно съем.",
     "Крошки на коврике. Как они туда вообще попали?",
+    "Воппер это не еда. Это позиция жизни.",
+    "Если вам плохо, попробуйте воппер. Не помогло? Попробуйте два.",
+    "Кто скажет, что воппер это просто бургер, тот поедет на крыше.",
   ]);
-  const skipLines = (filling) => pickOne([
-    `${filling.name} проскочили. Осуждаю, но уважаю.`,
-    `Мимо ${filling.name.toLowerCase()}. Зато несёмся.`,
-    "Решили не рисковать? Я тоже бы не рискнул.",
-    "Пропустили штрудель! Это уже какая-то диета.",
+  const foulQuitLines = [
+    "Хватит мерзкого. Машина забастовала.",
+    "Всё. Я не повезу вас дальше. Выходите.",
+    "Я честно терпел. Но всему есть предел.",
+  ];
+  const spitLines = (filling) => pickOne([
+    "Фу! Оно кусается!",
+    `${filling.name}? Ну и химия.`,
+    "Я такое не ем. Машина тоже.",
+    "Машина плюнулась. И я с ней.",
+    "Жизнь одна, а тут такое ловишь.",
   ]);
+  const lifeLines = [
+    "Попытка восполнена. Ешьте нормальную еду.",
+    "Ещё одна жизнь. Потратьте её с умом.",
+    "Серия чистых штруделей! Жизнь добавлена.",
+  ];
+  const renegadeShoutLines = [
+    "Как вы посмели дать мне такое дерьмо?!",
+    "Какой ужас! Увозите это немедленно!",
+    "Я такое не перевожу! На обочину!",
+  ];
+  const photoLines = {
+    start: [
+      "Киношник: Ой, а давайте сфоткаем закат!",
+      "Киношник: Ой, тут поле! Тут точно будет красиво!",
+    ],
+    end: [
+      "Фотки есть. Кофе бахнули. Поехали.",
+      "Едем, пока закат не взял билет.",
+    ],
+  };
   const stuckLines = phraseBank([
     "Вы должны мне за химчистку.",
     "Так. Достаю лебёдку.",
@@ -154,7 +186,7 @@
   const quicheLines = phraseBank([
     "Киш? Я думал, вы опять про музыку.",
     "КиШ, ДДТ, Sabaton. Можно хоть до обеда без плейлиста?",
-    "Би-2, «Компромисс»! Возраст Христа! На 33-летие такое заказывать — красиво.",
+    "Би-2, «Компромисс»! Возраст Христа! На 33-летие такое заказывать, красиво.",
     "Киш возьмём. Но в таблицу запишите, что это пирог.",
   ]);
   const winchRecoveryLines = phraseBank([
@@ -167,7 +199,7 @@
     { loot: "strudel" },
     { loot: "thermos", roadside: "Кондуки. Видите бирюзовое озеро? Сюда я вас и звал." },
     { loot: "choice" },
-    { loot: "strudel", roadside: "О, чёрный Jeep Renegade. Мой старый был такой же. Продал давно." },
+    { loot: "strudel", roadside: "О, чёрный Jeep Renegade. Свой продал давно. Эх, скучаю по Ренегату." },
     { loot: "strudel" },
     { loot: "quiche", roadside: "Поле увидели. Всё, тормози, срочно надо пофоткаться!" },
     { loot: "choice" },
@@ -187,7 +219,7 @@
   ];
   const trunkMilestoneLines = {
     10: [
-      "Десять. Влезло десять. Я же говорил — влезет вообще что угодно.",
+      "Десять. Влезло десять. Я же говорил, влезет вообще что угодно.",
       "Десять штук. Багажник не пикнул. Я был прав.",
     ],
     25: [
@@ -206,7 +238,7 @@
   const trunkMilestone = (count) => {
     if (!(count === 10 || count === 25 || count === 50 || (count >= 100 && count % 50 === 0))) return "";
     const lines = trunkMilestoneLines[count] || [
-      `${count}. Влезло. Я же говорил — влезет вообще что угодно.`,
+      `${count}. Влезло. Я же говорил, влезет вообще что угодно.`,
       `${count}. Багажник жив, подвеска молчит. Я был прав.`,
     ];
     return pickOne(lines);
@@ -223,7 +255,7 @@
     clear: [
       "Ясно. Небо вырядилось, а мне всё равно ехать.",
       "Погода отличная. Я её не вижу за рулём, но похвалы приму.",
-      "Ясно! Стекло ещё чистое — успейте на него посмотреть.",
+      "Ясно! Стекло ещё чистое, успейте на него посмотреть.",
     ],
     rain: [
       "Дождь. Дворники выходят в смену, без них никак.",
@@ -232,13 +264,13 @@
     ],
     fog: [
       "Туман. Едем на ощупь, на фарах и на вашем честном слове.",
-      "Туман. Если видите меня — я уже в трёх метрах.",
-      "Туман — нормально. Никто не видит, как вы жуёте.",
+      "Туман. Если видите меня, я уже в трёх метрах.",
+      "Туман, нормально. Никто не видит, как вы жуёте.",
     ],
     snow: [
-      "Снег. Джип превратился в санки, а я — в оленя.",
+      "Снег. Джип превратился в санки, а я в оленя.",
       "Снег. Дорога белая, дворники безработные.",
-      "Снег. Скрип шин — моя подпись.",
+      "Снег. Скрип шин, моя подпись.",
     ],
   };
 
@@ -259,7 +291,12 @@
   let slowRemaining = 0;
   let recoveryRemaining = 0;
   let filling = pickFilling();
-  let skipArmed = false;
+  let lives = 3;
+  let streak = 0;
+  let grossSeen = 0;
+  let strudelKicked = false;
+  let photoT = 0;
+  let photoDone = false;
   let boostRemaining = 0;
   let travel = 0;
   let scene;
@@ -373,21 +410,33 @@
     return loot;
   }
 
+  function updateLives() {
+    livesChip.textContent = `Жизни: ${"♥".repeat(Math.max(0, lives))}`;
+    livesChip.hidden = state === "ready";
+  }
+
   function updatePickupHint() {
     const loot = currentLoot();
-    const hint = lootTaken ? "" : loot === "strudel" && filling.gross
-      ? `${filling.name} · пропусти (S), если брезгуешь`
+    const hidden = lootTaken || strudelKicked;
+    const hint = hidden ? "" : loot === "strudel" && filling.gross
+      ? `${filling.name} · низко пролети мимо`
       : pickupHints[loot];
-    pickupHint.textContent = hint || (loot === "strudel" && !lootTaken ? filling.name : "");
+    pickupHint.textContent = hint || (loot === "strudel" && !hidden ? filling.name : "");
     pickupHint.hidden = !pickupHint.textContent;
+    const chip = globalThis.RALLY_ATLAS?.chips?.find((c) => c.routeIndex === segmentIndex);
+    if (chip && !lootTaken && state === "playing") {
+      geo.textContent = `${chip.place} · карта`;
+      geo.href = chip.mapUrl;
+      geo.title = chip.line || "";
+      geo.hidden = false;
+    } else {
+      geo.hidden = true;
+    }
   }
 
   function updateEquipment() {
     thermosButton.hidden = !hasThermos;
     thermosButton.disabled = state !== "playing" || slowRemaining > 0;
-    skipButton.hidden = !(state === "playing" && !lootTaken && currentLoot() === "strudel");
-    skipButton.disabled = state !== "playing";
-    skipButton.setAttribute("aria-pressed", String(skipArmed));
     gear.textContent = [
       hasWinch && "Лебёдка готова",
       slowRemaining > 0 && "Термос открыт",
@@ -571,10 +620,11 @@
     action.innerHTML = `${icon(name)}<span>${label}</span>`;
   }
 
-  function endRun() {
+  function endRun(statusLine, line) {
     state = "finished";
     pause.hidden = true;
     updateEquipment();
+    updateLives();
     if (collected > best) {
       best = collected;
       try {
@@ -584,8 +634,8 @@
       }
     }
     updateScore();
-    status.textContent = collected ? `Увязли, но штрудели спасены: ${collected}.` : "Увязли! И ни одного штруделя. Закрыть лужу!";
-    speak(stuckLines(), [246, 147]);
+    status.textContent = statusLine || (collected ? `Увязли, но штрудели спасены: ${collected}.` : "Увязли! И ни одного штруделя. Закрыть лужу!");
+    speak(line || stuckLines(), [246, 147]);
     setAction("Ещё рейд", "replay");
     runner.dispatchEvent(new CustomEvent("rally:finished", { detail: { score: collected } }));
   }
@@ -606,21 +656,34 @@
       pickupTravel = travel;
       status.textContent = "Пасхалка найдена · киш";
       speak(quicheLines(), [392, 523, 659]);
-    } else {
-      if (skipArmed) {
-        skipArmed = false;
-        boostRemaining = 4;
-        updateEquipment();
-        status.textContent = `Пропущено · ${filling.name} · ускорение`;
-        speak(skipLines(filling), [262, 330]);
-      } else {
+    } else if (filling.gross && !strudelKicked) {
+      if (jumpHeight >= 72) {
         pickupTravel = travel;
-        collected++;
-        updateScore();
-        status.textContent = `+1 · ${filling.name}`;
-        speak(collected === 7 ? "Сикс-севен? Я просил просто посчитать." : pickups(filling), [392, 523, 659]);
-        addToTrunk();
+        lives = Math.max(0, lives - 1);
+        streak = 0;
+        updateLives();
+        status.textContent = `Выплюнуто · ${filling.name}`;
+        speak(spitLines(filling), [246, 147]);
+        if (lives === 0) {
+          endRun("Машина остановилась. Хватит мерзкого.", pickOne(foulQuitLines));
+          return;
+        }
       }
+    } else if (filling.gross) {
+      // Ренегат уже выбил этот штрудель: награда была ускорением.
+    } else {
+      pickupTravel = travel;
+      collected++;
+      streak++;
+      const bonusLife = streak % 3 === 0 && lives < 5;
+      if (bonusLife) {
+        lives += 1;
+      }
+      updateScore();
+      updateLives();
+      status.textContent = bonusLife ? `+1 · ${filling.name} · жизнь +1` : `+1 · ${filling.name}`;
+      speak(bonusLife ? pickOne(lifeLines) : collected === 7 ? "Сикс-севен? Я просил просто посчитать." : pickups(filling), [392, 523, 659]);
+      addToTrunk();
     }
     updateEquipment();
   }
@@ -634,17 +697,39 @@
     speak("Горячий. Не торопимся.", [330, 262]);
   }
 
-  function toggleSkip() {
-    if (state !== "playing" || lootTaken || currentLoot() !== "strudel") return;
-    skipArmed = !skipArmed;
+  function startPhotoStop() {
+    photoDone = true;
+    photoT = 4;
+    status.textContent = "Остановка на поле: фото.";
+    speak(pickOne(photoLines.start), [330, 392]);
+  }
+
+  function finishPhotoStop() {
+    boostRemaining = 4;
     updateEquipment();
-    status.textContent = skipArmed ? `${filling.name} пропустим. Ускорение вместо очков.` : "Выберем как обычно: прыжок за штруделем.";
+    status.textContent = "Выезжаем с поля · ускорение";
+    speak(pickOne(photoLines.end), [262, 330]);
   }
 
   function drawFrame(now) {
     if (state !== "playing") return;
     const dt = lastTime === undefined ? 0 : Math.min((now - lastTime) / 1000, 0.035);
     lastTime = now;
+    if (photoT > 0) {
+      photoT = Math.max(0, photoT - dt);
+      stage.classList.add("runner-stage--photo");
+      photoFlash.hidden = false;
+      photoFlash.style.opacity = Math.floor((4 - photoT) / .55) % 2 ? "0.82" : "0";
+      if (photoT === 0) {
+        stage.classList.remove("runner-stage--photo");
+        photoFlash.hidden = true;
+        photoFlash.style.opacity = "0";
+        finishPhotoStop();
+      }
+      paint();
+      frameId = requestAnimationFrame(drawFrame);
+      return;
+    }
     const slowed = slowRemaining > 0;
     const step = dt * (slowed ? .55 : 1) * (recoveryRemaining > 0 ? .66 : 1);
     slowRemaining = Math.max(0, slowRemaining - dt);
@@ -685,11 +770,18 @@
       puddleX = width + 15;
       lootTaken = false;
       filling = pickFilling();
-      skipArmed = false;
       segmentIndex = (segmentIndex + 1) % route.length;
+      const road = route[segmentIndex];
+      strudelKicked = road.loot === "strudel" && filling.gross && grossSeen++ % 2 === 0;
+      if (strudelKicked) {
+        boostRemaining = 4;
+        status.textContent = "Ренегат выбил штрудель · ускорение";
+      }
       updatePickupHint();
       updateEquipment();
-      if (route[segmentIndex].roadside) speak(route[segmentIndex].roadside);
+      if (road.roadside) speak(road.roadside);
+      if (strudelKicked) speak(pickOne(renegadeShoutLines), [246, 330]);
+      if (segmentIndex === 5 && !photoDone) startPhotoStop();
     }
     paint();
     frameId = requestAnimationFrame(drawFrame);
@@ -732,10 +824,19 @@
       slowRemaining = 0;
       recoveryRemaining = 0;
       filling = pickFilling();
-      skipArmed = false;
+      lives = 3;
+      streak = 0;
+      grossSeen = 0;
+      strudelKicked = false;
+      photoT = 0;
+      photoDone = false;
+      stage.classList.remove("runner-stage--photo");
+      photoFlash.hidden = true;
+      photoFlash.style.opacity = "0";
       boostRemaining = 0;
       weather = buildWeather();
       updatePickupHint();
+      updateLives();
       travel = 0;
       pickupTravel = -Infinity;
       hornCount = 0;
@@ -799,8 +900,7 @@
     document.addEventListener("keydown", (event) => {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       const opensThermos = event.code === "KeyT";
-      const armsSkip = event.code === "KeyS";
-      if (!opensThermos && !armsSkip && event.key !== "ArrowUp" && event.key !== " ") return;
+      if (!opensThermos && event.key !== "ArrowUp" && event.key !== " ") return;
       const target = event.target;
       if (!(target instanceof Element)) return;
       const focusedGame = target === canvas || target === action;
@@ -809,21 +909,15 @@
       if (!focusedGame && (!onScreen || (!standalone && state !== "playing"))) return;
       if (!focusedGame && target.closest("a, button, input, select, textarea, summary, dialog, [contenteditable]")) return;
       if (opensThermos && !hasThermos) return;
-      if (armsSkip && (state !== "playing" || lootTaken || currentLoot() !== "strudel")) return;
       event.preventDefault();
       if (!event.repeat) {
         if (opensThermos) useThermos();
-        else if (armsSkip) toggleSkip();
         else activate();
       }
     });
     action.onclick = activate;
     thermosButton.onclick = () => {
       useThermos();
-      canvas.focus({ preventScroll: true });
-    };
-    skipButton.onclick = () => {
-      toggleSkip();
       canvas.focus({ preventScroll: true });
     };
     if (globalThis.AudioContext) {
@@ -878,7 +972,7 @@
       renderState.hidden = false;
       const timeout = setTimeout(() => finishIntro(false), 6500);
       try {
-        const { createRunnerScene } = await import("./runner-scene.js?v=gear");
+        const { createRunnerScene } = await import("./runner-scene.js?v=renegade");
         if (!loadingScene) return;
         const nextCanvas = canvas.cloneNode(false);
         const nextScene = createRunnerScene(nextCanvas, paint);
