@@ -54,7 +54,7 @@
   const width = canvas.width;
   const height = canvas.height;
   const bestKey = "strudel-atlas:runner-best";
-  const departures = [
+  const departures = phraseBank([
     "Обед в двенадцать. Кто не успевает, может поехать поездом.",
     "Можно в Кондуки. Давно про них говорю.",
     "В Казань надо дней пять. Два из них дорога.",
@@ -62,11 +62,50 @@
     "Если застрянем, достану лебёдку.",
     "В Серебряный бор можно. Только на пару часов.",
     "В Ростове можно переночевать. Хостел нашёл, 450 рублей.",
-  ];
-  const stuckLines = [
+    "Задолбали со своими КиШ, ДДТ и Sabaton.",
+    "В шесть выезд. Позавтракать можно в пять сорок.",
+    "В Архангельское можно. Музей машин небольшой, успеем к обеду.",
+    "В Никола-Ленивец можно. Сколько там ходить?",
+    "Я вас подвезу. По дороге поедим. В смысле, остановимся и поедим.",
+    "Брать другую машину? У нас уже есть машина.",
+    "Кто сказал, что на месте решим? Давайте решим сейчас.",
+  ]);
+  const jumps = phraseBank([
+    "Без резких движений.",
+    "За ручку держитесь. За руль не надо.",
+    "Термос придержи.",
+    "Вот тут я бы пешком не пошёл.",
+    "Объезд был бы дольше.",
+    "Стакан держите вертикально.",
+  ]);
+  const pickups = phraseBank([
+    "В машине есть нельзя.",
+    "Вы ещё потолок умудрились испачкать.",
+    "Я взял на двоих. Оба мне.",
+    "Один на обэд, второй на всякий случай.",
+    "Кто сказал, что ему кусочек? Надо было брать целый.",
+    "Салфетку подложи. И ещё одну сверху.",
+    "В багажник ставь ровно. Там уклон.",
+    "Сфоткал? Теперь отдавай.",
+    "Если горячий, можно и вне графика.",
+    "Ещё один. Чтобы после обеда за ним не ехать.",
+    "Упакуйте отдельно. Я потом всё равно съем.",
+    "Крошки на коврике. Как они туда вообще попали?",
+  ]);
+  const stuckLines = phraseBank([
     "Вы должны мне за химчистку.",
     "Так. Достаю лебёдку.",
     "Я просил без резких движений.",
+    "Трос в багажнике. Под штруделями, аккуратно.",
+    "До обеда ещё восемь минут. Если не стоять и не смотреть.",
+    "Штрудели сухие? Вот это я и спрашивал.",
+    "Опять потолок. Вы как до него достаёте?",
+    "Всё, толкать идём. Кто без сменной обуви?",
+  ]);
+  const flavors = [
+    { name: "Яблочный штрудель", fillingColor: "#dfad62", textureTint: "#ffffff" },
+    { name: "Вишнёвый штрудель", fillingColor: "#b3314d", textureTint: "#e8588a" },
+    { name: "Штрудель с маком", fillingColor: "#514664", textureTint: "#9380bf" },
   ];
   const hornLines = [
     "Сигнал работает. Проверили.",
@@ -84,6 +123,7 @@
   let velocity = 0;
   let puddleX = width - 95;
   let pastryTaken = false;
+  let flavorIndex = 0;
   let travel = 0;
   let scene;
   let runnerVisible = false;
@@ -104,15 +144,31 @@
     // The current run does not depend on storage.
   }
 
+  function phraseBank(lines) {
+    let remaining = [];
+    let previous;
+    return () => {
+      if (!remaining.length) remaining = [...lines];
+      const available = remaining.length === lines.length && previous ? remaining.length - 1 : remaining.length;
+      if (available < remaining.length) {
+        const lastIndex = remaining.indexOf(previous);
+        [remaining[lastIndex], remaining[available]] = [remaining[available], remaining[lastIndex]];
+      }
+      [previous] = remaining.splice(Math.floor(Math.random() * available), 1);
+      return previous;
+    };
+  }
+
   function box(color, x, y, w, h) {
     ctx.fillStyle = color;
     ctx.fillRect(x, y, w, h);
   }
 
   function paint() {
+    const flavor = flavors[flavorIndex];
     if (scene) {
       const mood = state === "finished" ? "soggy" : travel - pickupTravel < 170 ? "snack" : "ready";
-      scene.draw({ jeepX, obstacleX: puddleX, jumpHeight, velocity, travel, pastryTaken, mood, pickupTravel, idleBlink });
+      scene.draw({ jeepX, obstacleX: puddleX, jumpHeight, velocity, travel, pastryTaken, mood, pickupTravel, idleBlink, flavor });
       return;
     }
     box("#ece2c7", 0, 0, width, height);
@@ -142,7 +198,7 @@
       box("#e7ad63", puddleX + 11, ground - 96, 29, 5);
       box("#fff5db", puddleX + 15, ground - 97, 7, 2);
       box("#fff5db", puddleX + 27, ground - 97, 8, 2);
-      box("#f2c27d", puddleX + 15, ground - 85, 21, 2);
+      box(flavor.fillingColor, puddleX + 15, ground - 86, 21, 4);
     }
 
     if (jeep.complete && jeep.naturalWidth) {
@@ -215,7 +271,7 @@
     }
     updateScore();
     status.textContent = collected ? `Увязли, но штрудели спасены: ${collected}.` : "Увязли! И ни одного штруделя. Закрыть лужу!";
-    speak(stuckLines[(departure - 1) % stuckLines.length], [246, 147]);
+    speak(stuckLines(), [246, 147]);
     setAction("Ещё рейд", "replay");
     runner.dispatchEvent(new CustomEvent("rally:finished", { detail: { score: collected } }));
   }
@@ -244,12 +300,13 @@
       pickupTravel = travel;
       collected++;
       updateScore();
-      const cheers = ["В машине есть нельзя.", "Вы ещё потолок умудрились испачкать.", "Я взял на двоих. Оба мне.", "Один на обэд, второй на всякий случай."];
-      speak(cheers[(collected - 1) % cheers.length], [392, 523, 659]);
+      status.textContent = `+1 · ${flavors[flavorIndex].name}`;
+      speak(collected === 7 ? "Сикс-севен? Я просил просто посчитать." : pickups(), [392, 523, 659]);
     }
     if (puddleX < -55) {
       puddleX = width + 15;
       pastryTaken = false;
+      flavorIndex = (flavorIndex + 1) % flavors.length;
     }
     paint();
     frameId = requestAnimationFrame(drawFrame);
@@ -274,7 +331,7 @@
     if (state === "playing") {
       if (jumpHeight === 0 && velocity === 0) {
         velocity = 505;
-        speak("Без резких движений.", [349, 440]);
+        speak(jumps(), [349, 440]);
       }
       return;
     }
@@ -289,7 +346,8 @@
       hornCount = 0;
       horn.setAttribute("aria-disabled", "false");
       updateScore();
-      speak(departures[departure % departures.length], [262, 330, 392]);
+      flavorIndex = departure % flavors.length;
+      speak(departures(), [262, 330, 392]);
       departure++;
       runner.dispatchEvent(new CustomEvent("rally:started"));
     }
@@ -363,7 +421,7 @@
           soundOn = !soundOn && await wakeAudio();
           sound.setAttribute("aria-pressed", String(soundOn));
           sound.innerHTML = `${icon(soundOn ? "sound" : "mute")}<span>Звук</span>`;
-          if (soundOn) speak("Задолбали со своими КиШ, ДДТ и Сабатоном.", [330, 440]);
+          if (soundOn) speak("Задолбали со своими КиШ, ДДТ и Sabaton.", [330, 440]);
         } catch {
           status.textContent = "Звук недоступен на этом устройстве.";
         }

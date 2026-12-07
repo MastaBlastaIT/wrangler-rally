@@ -197,12 +197,11 @@ function strudel(textureLoaded) {
   new T.TextureLoader().load("./assets/strudel-cut.webp", (texture) => {
     texture.colorSpace = T.SRGBColorSpace;
     filling.map = texture;
-    filling.color.set("#ffffff");
     filling.needsUpdate = true;
     textureLoaded();
   });
   const pastry = new T.Group();
-  const roll = addMesh(pastry, new T.CylinderGeometry(.32, .30, .61, 32).rotateX(Math.PI / 2), [crust, filling, crust]);
+  const roll = addMesh(pastry, new T.CylinderGeometry(.32, .30, .61, 32).rotateX(Math.PI / 2), [crust, filling, filling]);
   roll.scale.set(1.4, .76, 1);
   const flake = new T.SphereGeometry(.044, 6, 4);
   const flour = surface("#f9e9c2");
@@ -213,7 +212,7 @@ function strudel(textureLoaded) {
     speck.scale.set(.55, .07, .32);
   }
   pastry.rotation.y = .3;
-  return pastry;
+  return { mesh: pastry, filling };
 }
 
 export function createRunnerScene(canvas, onTexture) {
@@ -281,7 +280,7 @@ export function createRunnerScene(canvas, onTexture) {
   const reflection = addMesh(scene, new T.PlaneGeometry(.76, .035), new T.MeshBasicMaterial({ color: "#b7c3af" }), 0, .02, .38);
   reflection.rotation.x = -Math.PI / 2;
 
-  const pastry = strudel(onTexture);
+  const { mesh: pastry, filling } = strudel(onTexture);
   scene.add(pastry);
   const crumbGeometry = new T.IcosahedronGeometry(.06, 0);
   const crumbMaterial = new T.MeshBasicMaterial({ color: "#f7d185" });
@@ -299,7 +298,7 @@ export function createRunnerScene(canvas, onTexture) {
     camera.updateProjectionMatrix();
   }
 
-  function draw({ jeepX, obstacleX, jumpHeight, velocity, travel, pastryTaken, mood, pickupTravel, idleBlink }) {
+  function draw({ jeepX, obstacleX, jumpHeight, velocity, travel, pastryTaken, mood, pickupTravel, idleBlink, flavor }) {
     const jumping = jumpHeight > 0;
     const soggy = mood === "soggy";
     car.position.set(world(jeepX), jumpHeight * .02, .23);
@@ -331,6 +330,7 @@ export function createRunnerScene(canvas, onTexture) {
     pastry.position.set(puddle.position.x, 1.79 + Math.sin(travel * .018) * .08, .23);
     pastry.rotation.y = .3 + travel * .013;
     pastry.visible = !pastryTaken;
+    filling.color.set(filling.map ? flavor?.textureTint ?? "#ffffff" : flavor?.fillingColor ?? "#cd923f");
     const burst = (travel - pickupTravel) / 170;
     crumbs.forEach((crumb, index) => {
       crumb.visible = burst >= 0 && burst < 1;
