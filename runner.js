@@ -507,7 +507,6 @@
       pickupTravel = travel;
       status.textContent = "Пасхалка найдена · киш";
       speak(quicheLines(), [392, 523, 659]);
-      addToTrunk();
     } else {
       if (skipArmed) {
         skipArmed = false;
