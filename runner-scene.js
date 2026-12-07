@@ -318,6 +318,128 @@ export function createRunnerScene(canvas, onTexture) {
   const crumbs = Array.from({ length: 10 }, () => addMesh(scene, crumbGeometry, crumbMaterial));
   const world = (x) => (x - 360) * .02;
 
+  const WEATHER_LOOK = {
+    morning: { sky: "#c6d2c8", fog: "#c6d2c8", fogNear: 19, fogFar: 39, hemiSky: "#e9efe0", hemiGround: "#8d7f6d", hemiIntensity: 1.9, sun: "#ffe9c4", sunIntensity: 2.2 },
+    day: { sky: "#b5c3b4", fog: "#b5c3b4", fogNear: 19, fogFar: 39, hemiSky: "#f4f3e5", hemiGround: "#9d8070", hemiIntensity: 2, sun: "#fff1d2", sunIntensity: 2.4 },
+    evening: { sky: "#cf9a6e", fog: "#c9956c", fogNear: 12, fogFar: 30, hemiSky: "#f3d9b4", hemiGround: "#7c6a5e", hemiIntensity: 1.5, sun: "#ff9e5a", sunIntensity: 1.6 },
+    night: { sky: "#11151f", fog: "#151b29", fogNear: 10, fogFar: 26, hemiSky: "#3c465e", hemiGround: "#0e1116", hemiIntensity: .5, sun: "#9fb2d8", sunIntensity: .35 },
+  };
+  const WEATHER_FOG = {
+    clear: null,
+    rain: { near: 15, far: 33 },
+    fog: { near: 5, far: 14 },
+    snow: { near: 11, far: 28 },
+  };
+  const hemi = scene.children.find((child) => child.isHemisphereLight);
+
+  const PRECIP_BOX = { width: 26, height: 9, x: -13, zNear: -9, zFar: 5 };
+  const RAIN_COUNT = 120;
+  const rainSeed = new Float32Array(RAIN_COUNT * 3);
+  for (let i = 0; i < RAIN_COUNT; i++) {
+    rainSeed[i * 3] = PRECIP_BOX.x + Math.random() * PRECIP_BOX.width;
+    rainSeed[i * 3 + 1] = Math.random() * PRECIP_BOX.height;
+    rainSeed[i * 3 + 2] = PRECIP_BOX.zNear + Math.random() * (PRECIP_BOX.zFar - PRECIP_BOX.zNear);
+  }
+  const rainPositions = new Float32Array(RAIN_COUNT * 6);
+  const rainGeometry = new T.BufferGeometry();
+  rainGeometry.setAttribute("position", new T.BufferAttribute(rainPositions, 3));
+  const rain = new T.LineSegments(rainGeometry, new T.LineBasicMaterial({ color: "#9fb4c8", transparent: true, opacity: .4 }));
+  rain.frustumCulled = false;
+  rain.visible = false;
+  scene.add(rain);
+
+  const SNOW_COUNT = 80;
+  const snowSeed = new Float32Array(SNOW_COUNT * 3);
+  for (let i = 0; i < SNOW_COUNT; i++) {
+    snowSeed[i * 3] = PRECIP_BOX.x + Math.random() * PRECIP_BOX.width;
+    snowSeed[i * 3 + 1] = Math.random() * PRECIP_BOX.height;
+    snowSeed[i * 3 + 2] = PRECIP_BOX.zNear + Math.random() * (PRECIP_BOX.zFar - PRECIP_BOX.zNear);
+  }
+  const snowPositions = new Float32Array(SNOW_COUNT * 3);
+  const snowGeometry = new T.BufferGeometry();
+  snowGeometry.setAttribute("position", new T.BufferAttribute(snowPositions, 3));
+  const snow = new T.Points(snowGeometry, new T.PointsMaterial({ color: "#f4f6f8", size: .22, transparent: true, opacity: .95 }));
+  snow.frustumCulled = false;
+  snow.visible = false;
+  scene.add(snow);
+
+  const lampMaterial = new T.MeshBasicMaterial({ color: "#ffd66e" });
+  const lampShape = new T.SphereGeometry(.06, 12, 8);
+  const lampLeft = addMesh(car, lampShape, lampMaterial, 1.76, .74, .52);
+  const lampRight = addMesh(car, lampShape, lampMaterial, 1.76, .74, -.52);
+  lampLeft.visible = false;
+  lampRight.visible = false;
+
+  const poolCanvas = document.createElement("canvas");
+  poolCanvas.width = poolCanvas.height = 128;
+  const poolContext = poolCanvas.getContext("2d");
+  const poolGradient = poolContext.createRadialGradient(64, 64, 6, 64, 64, 64);
+  poolGradient.addColorStop(0, "rgba(255, 214, 108, 0.85)");
+  poolGradient.addColorStop(1, "rgba(255, 214, 108, 0)");
+  poolContext.fillStyle = poolGradient;
+  poolContext.fillRect(0, 0, 128, 128);
+  const poolMaterial = new T.MeshBasicMaterial({
+    map: new T.CanvasTexture(poolCanvas), transparent: true, opacity: .8, blending: T.AdditiveBlending, depthWrite: false,
+  });
+  const poolGeometry = new T.PlaneGeometry(4.6, 2.1).rotateX(-Math.PI / 2);
+  const poolLeft = addMesh(scene, poolGeometry, poolMaterial, 0, .015, 0);
+  const poolRight = addMesh(scene, poolGeometry, poolMaterial, 0, .015, 0);
+  poolLeft.visible = false;
+  poolRight.visible = false;
+
+  function wrapPrecipX(base, travel) {
+    return ((base - travel * .02) % PRECIP_BOX.width + PRECIP_BOX.width) % PRECIP_BOX.width + PRECIP_BOX.x;
+  }
+
+  function updateWeather(weather, travel) {
+    const look = WEATHER_LOOK[weather.time] ?? WEATHER_LOOK.day;
+    const fogRange = WEATHER_FOG[weather.type] ?? null;
+    scene.background.set(look.sky);
+    scene.fog.color.set(look.fog);
+    scene.fog.near = fogRange ? fogRange.near : look.fogNear;
+    scene.fog.far = fogRange ? fogRange.far : look.fogFar;
+    hemi.color.set(look.hemiSky);
+    hemi.groundColor.set(look.hemiGround);
+    hemi.intensity = look.hemiIntensity;
+    sun.color.set(look.sun);
+    sun.intensity = look.sunIntensity;
+    const isNight = weather.time === "night";
+    lampLeft.visible = isNight;
+    lampRight.visible = isNight;
+    poolLeft.visible = isNight;
+    poolRight.visible = isNight;
+    if (isNight) {
+      poolLeft.position.set(car.position.x + 2.9, .015, car.position.z - .5);
+      poolRight.position.set(car.position.x + 2.9, .015, car.position.z + .5);
+    }
+    rain.visible = weather.type === "rain";
+    snow.visible = weather.type === "snow";
+    if (rain.visible) {
+      for (let i = 0; i < RAIN_COUNT; i++) {
+        const x = wrapPrecipX(rainSeed[i * 3], travel);
+        const y = ((rainSeed[i * 3 + 1] - travel * .055) % PRECIP_BOX.height + PRECIP_BOX.height) % PRECIP_BOX.height;
+        const z = rainSeed[i * 3 + 2];
+        rainPositions[i * 6] = x;
+        rainPositions[i * 6 + 1] = y;
+        rainPositions[i * 6 + 2] = z;
+        rainPositions[i * 6 + 3] = x - .14;
+        rainPositions[i * 6 + 4] = y - .5;
+        rainPositions[i * 6 + 5] = z;
+      }
+      rainGeometry.attributes.position.needsUpdate = true;
+    }
+    if (snow.visible) {
+      for (let i = 0; i < SNOW_COUNT; i++) {
+        const x = wrapPrecipX(snowSeed[i * 3], travel) + Math.sin(travel * .012 + i * 1.9) * .5;
+        const y = ((snowSeed[i * 3 + 1] - travel * .014) % PRECIP_BOX.height + PRECIP_BOX.height) % PRECIP_BOX.height;
+        snowPositions[i * 3] = x;
+        snowPositions[i * 3 + 1] = y;
+        snowPositions[i * 3 + 2] = snowSeed[i * 3 + 2];
+      }
+      snowGeometry.attributes.position.needsUpdate = true;
+    }
+  }
+
   function resize() {
     renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
     const halfWidth = 8.15;
@@ -329,12 +451,13 @@ export function createRunnerScene(canvas, onTexture) {
     camera.updateProjectionMatrix();
   }
 
-  function draw({ jeepX, obstacleX, jumpHeight, velocity, travel, pastryTaken, mood, pickupTravel, idleBlink, flavor, loot = "strudel", recovering = false }) {
+  function draw({ jeepX, obstacleX, jumpHeight, velocity, travel, pastryTaken, mood, pickupTravel, idleBlink, flavor, loot = "strudel", recovering = false, weather = { type: "clear", time: "day" } }) {
     const jumping = jumpHeight > 0;
     const soggy = mood === "soggy";
     car.position.set(world(jeepX), jumpHeight * .02, .23);
     car.rotation.z = jumping ? T.MathUtils.clamp(velocity / 1300, -.25, .26) : soggy ? -.13 : Math.sin(travel * .045) * .025;
     car.scale.set(jumping ? .99 : 1, jumping ? 1 + .16 * Math.min(jumpHeight / 90, 1) : soggy ? .80 : 1, 1);
+    updateWeather(weather, travel);
     const excited = jumping || mood === "snack";
     const blinking = idleBlink || (!jumping && !soggy && travel % 625 > 602);
     face.eyes.scale.y = blinking ? .09 : excited ? 1.07 : soggy ? .78 : 1;

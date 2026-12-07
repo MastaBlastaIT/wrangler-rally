@@ -183,6 +183,36 @@
     "Одного раза было достаточно.",
     "Ты офигел? Выруби своё говно.",
   ];
+  const weatherTypes = ["clear", "rain", "fog", "snow"];
+  const dayTimes = ["morning", "day", "evening", "night"];
+  const skyTones = {
+    morning: { sky: "#e9dcc2", orb: "#e3bc72", hill: "#99a083", ground: "#6b5b48", groundLine: "#b19767", label: "#3c2c1e", labelEdge: "#7a5b30" },
+    day: { sky: "#ece2c7", orb: "#d1a35c", hill: "#a0a388", ground: "#6c5a48", groundLine: "#b39968", label: "#3c2c1e", labelEdge: "#7a5b30" },
+    evening: { sky: "#d8a377", orb: "#d97f43", hill: "#8b8570", ground: "#5e4e40", groundLine: "#9f8055", label: "#33231a", labelEdge: "#8a4b2b" },
+    night: { sky: "#232838", orb: "#d9d6c6", hill: "#49503f", ground: "#39352e", groundLine: "#565147", label: "#e9e4d1", labelEdge: "#9a916d" },
+  };
+  const weatherLines = {
+    clear: [
+      "Ясно. Небо вырядилось, а мне всё равно ехать.",
+      "Погода отличная. Я её не вижу за рулём, но похвалы приму.",
+      "Ясно! Стекло ещё чистое — успейте на него посмотреть.",
+    ],
+    rain: [
+      "Дождь. Дворники выходят в смену, без них никак.",
+      "Льёт. Штрудели намокнут, шутки останутся сухими.",
+      "Дождь опять. Я его не боюсь, я его терплю.",
+    ],
+    fog: [
+      "Туман. Едем на ощупь, на фарах и на вашем честном слове.",
+      "Туман. Если видите меня — я уже в трёх метрах.",
+      "Туман — нормально. Никто не видит, как вы жуёте.",
+    ],
+    snow: [
+      "Снег. Джип превратился в санки, а я — в оленя.",
+      "Снег. Дорога белая, дворники безработные.",
+      "Снег. Скрип шин — моя подпись.",
+    ],
+  };
 
   let state = "ready";
   let loadingScene = Boolean(ctx);
@@ -204,6 +234,8 @@
   let boostRemaining = 0;
   let travel = 0;
   let scene;
+  let weather = { type: "clear", time: "day" };
+  let weatherLineTimer;
   let runnerVisible = false;
   let idleBlink = false;
   let blinkTimer;
@@ -240,6 +272,70 @@
   function box(color, x, y, w, h) {
     ctx.fillStyle = color;
     ctx.fillRect(x, y, w, h);
+  }
+
+  function buildWeather() {
+    return {
+      type: pickOne(weatherTypes),
+      time: pickOne(dayTimes),
+    };
+  }
+
+  function scheduleWeatherLine() {
+    clearTimeout(weatherLineTimer);
+    const line = pickOne(weatherLines[weather.type]);
+    weatherLineTimer = setTimeout(() => {
+      weatherLineTimer = undefined;
+      if (state === "playing") speak(line, [262, 330]);
+    }, 3200);
+  }
+
+  function drawHeadlights2D() {
+    const nose = jeepX + 48;
+    const farX = nose + 180;
+    const gradient = ctx.createLinearGradient(nose, 0, farX, 0);
+    gradient.addColorStop(0, "rgba(255, 216, 110, 0.5)");
+    gradient.addColorStop(1, "rgba(255, 216, 110, 0)");
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.moveTo(nose, ground - 26 - jumpHeight);
+    ctx.lineTo(farX, ground - 58 - jumpHeight);
+    ctx.lineTo(farX, ground + 14);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawWeather2D() {
+    if (weather.type === "rain") {
+      ctx.strokeStyle = "rgba(125, 145, 165, 0.55)";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      const fall = travel * 1.9;
+      for (let i = 0; i < 44; i++) {
+        const x = (i * 167 + 11) % width;
+        const y = ((i * 211 + fall * (0.85 + (i % 3) * 0.2)) % (height + 40)) - 20;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - 2.5, y + 10);
+      }
+      ctx.stroke();
+    } else if (weather.type === "snow") {
+      ctx.fillStyle = weather.time === "night" ? "rgba(240, 244, 250, 0.9)" : "rgba(255, 255, 255, 0.92)";
+      for (let i = 0; i < 36; i++) {
+        const speed = 0.45 + (i % 4) * 0.16;
+        const drift = Math.sin(travel * 0.012 + i * 1.7) * 9;
+        const x = (((i * 227 + 17 + drift) % width) + width) % width;
+        const y = ((i * 151 + travel * speed) % (height + 30)) - 15;
+        ctx.beginPath();
+        ctx.arc(x, y, 1.5 + (i % 3) * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    if (weather.type === "fog") {
+      ctx.fillStyle = weather.time === "night" ? "rgba(154, 164, 184, 0.12)" : "rgba(233, 235, 228, 0.16)";
+      ctx.fillRect(0, 78, width, 26);
+      ctx.fillRect(0, 124, width, 34);
+      ctx.fillRect(0, 168, width, 22);
+    }
   }
 
   function currentLoot() {
@@ -279,16 +375,17 @@
       const mood = state === "finished" ? "soggy" : travel - pickupTravel < 170 ? "snack" : "ready";
       scene.draw({
         jeepX, obstacleX: puddleX, jumpHeight, velocity, travel, pastryTaken: lootTaken,
-        mood, pickupTravel, idleBlink, flavor, loot, recovering,
+        mood, pickupTravel, idleBlink, flavor, loot, recovering, weather,
       });
       return;
     }
-    box("#ece2c7", 0, 0, width, height);
-    ctx.fillStyle = "#d1a35c";
+    const tone = skyTones[weather.time] || skyTones.day;
+    box(tone.sky, 0, 0, width, height);
+    ctx.fillStyle = tone.orb;
     ctx.beginPath();
     ctx.arc(592, 56, 27, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#a0a388";
+    ctx.fillStyle = tone.hill;
     ctx.beginPath();
     ctx.moveTo(0, ground);
     ctx.lineTo(0, 134);
@@ -296,8 +393,8 @@
     ctx.bezierCurveTo(404, 66, 500, 94, 720, 155);
     ctx.lineTo(720, ground);
     ctx.fill();
-    box("#6c5a48", 0, ground, width, height - ground);
-    box("#b39968", 0, ground, width, 3);
+    box(tone.ground, 0, ground, width, height - ground);
+    box(tone.groundLine, 0, ground, width, 3);
 
     ctx.fillStyle = "#354d50";
     ctx.beginPath();
@@ -325,9 +422,9 @@
         const bob = Math.sin(travel / 42) * 2;
         ctx.font = "600 12px system-ui, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillStyle = "#3c2c1e";
+        ctx.fillStyle = tone.label;
         ctx.fillText(label, puddleX + 25, ground - 112 + bob);
-        ctx.fillStyle = flavor.gross ? "#a33a26" : "#7a5b30";
+        ctx.fillStyle = flavor.gross ? "#a33a26" : tone.labelEdge;
         ctx.fillText(label, puddleX + 25, ground - 113 + bob);
         ctx.textAlign = "start";
       }
@@ -365,6 +462,8 @@
       box("#242923", jeepX - 34, ground - 12 - jumpHeight, 14, 12);
       box("#242923", jeepX + 20, ground - 12 - jumpHeight, 14, 12);
     }
+    if (weather.time === "night") drawHeadlights2D();
+    drawWeather2D();
   }
 
   function updateScore() {
@@ -571,6 +670,7 @@
       filling = pickFilling();
       skipArmed = false;
       boostRemaining = 0;
+      weather = buildWeather();
       updatePickupHint();
       travel = 0;
       pickupTravel = -Infinity;
@@ -578,6 +678,7 @@
       horn.setAttribute("aria-disabled", "false");
       updateScore();
       speak(departures(), [262, 330, 392]);
+      scheduleWeatherLine();
       departure++;
       runner.dispatchEvent(new CustomEvent("rally:started"));
     }
