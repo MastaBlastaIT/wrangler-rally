@@ -31,7 +31,7 @@ jobs:
         run: |
           site="$RUNNER_TEMP/rally-site"
           mkdir -p "$site"
-          git archive HEAD | tar -xf - -C "$site" --exclude=.github --exclude=supabase
+          git archive HEAD | tar -xf - -C "$site" --exclude=.github --exclude=supabase --exclude=GEMINI-REVIEW.md --exclude=README.md
           node - "$site/rooms-config.js" <<'NODE'
           const fs = require("node:fs");
           const url = (process.env.SUPABASE_URL || "").trim();

@@ -4,23 +4,41 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8f2e7">
-  <meta name="description" content="Прыгай через лужи на улыбчивом Wrangler и собирай штрудели. Обед в двенадцать.">
+  <meta name="description" content="Прыгай через лужи на улыбчивом Wrangler, собирай штрудели и сравнивай лучшие заезды в комнатах друзей. Обед в двенадцать.">
   <title>Рейд за штруделями</title>
   <link rel="icon" href="data:,">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Literata:opsz,wght@7..72,600;7..72,750&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./rooms.css">
+  <script defer src="./rooms-config.js"></script>
+  <script defer src="./vendor/supabase-js-2.120.0/supabase.js"></script>
+  <script defer src="./rooms.js"></script>
   <script defer src="./runner.js"></script>
+  <script defer src="./embed.js"></script>
 </head>
 <body class="game-page">
   <header class="masthead wrap">
-    <a class="wordmark" href="../strudel-atlas/">Штрудельный атлас</a>
-    <nav aria-label="Разделы"><a href="../strudel-atlas/#atlas">К карте</a></nav>
+    <a class="wordmark" href="./">Рейд за штруделями</a>
+    <nav aria-label="Разделы"><a href="#runner">К игре</a><a href="#rooms">Комнаты</a></nav>
   </header>
   <main class="wrap">
     <section id="runner" class="runner section" aria-labelledby="runner-title" data-standalone>
       <noscript>Для рейда нужен JavaScript.</noscript>
+    </section>
+    <section id="rooms" class="rooms section" aria-labelledby="rooms-title">
+      <div class="section-heading rooms-heading">
+        <div>
+          <p class="eyebrow">Сетевой рейд</p>
+          <h2 id="rooms-title">Комнаты</h2>
+        </div>
+        <p id="rooms-state-label" class="rooms-state-label">Одиночный режим</p>
+      </div>
+      <div id="rooms-app" class="rooms-shell" aria-busy="true">
+        <p class="rooms-loading" role="status">Подключаем комнаты…</p>
+      </div>
+      <noscript><p class="rooms-noscript">Комнаты требуют JavaScript. Одиночный рейд тоже.</p></noscript>
     </section>
   </main>
 </body>

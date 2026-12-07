@@ -217,6 +217,7 @@
     status.textContent = collected ? `Увязли, но штрудели спасены: ${collected}.` : "Увязли! И ни одного штруделя. Закрыть лужу!";
     speak(stuckLines[(departure - 1) % stuckLines.length], [246, 147]);
     setAction("Ещё рейд", "replay");
+    runner.dispatchEvent(new CustomEvent("rally:finished", { detail: { score: collected } }));
   }
 
   function drawFrame(now) {
@@ -290,6 +291,7 @@
       updateScore();
       speak(departures[departure % departures.length], [262, 330, 392]);
       departure++;
+      runner.dispatchEvent(new CustomEvent("rally:started"));
     }
     resume();
   }
