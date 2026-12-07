@@ -12,6 +12,7 @@
     sound: '<path d="M4 10v4h4l4 4V6l-4 4zm12-1.5a5 5 0 0 1 0 7m2.5-9a8 8 0 0 1 0 11"/>',
     mute: '<path d="M4 10v4h4l4 4V6l-4 4zm12 0 4 4m0-4-4 4"/>',
     thermos: '<path d="M9 8V5h6v3m-7 0h8v12H8zM8 11h8m-8 6h8"/>',
+    skip: '<path d="M5 5v14l9-7zM17 5v14"/>',
     horn: '<path d="M4 13v-2l10-4v10zm3 1 1 4h3m6-9 3-2m-3 5h4m-4 3 3 2"/>',
   };
   const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
@@ -34,6 +35,7 @@
         <button id="runner-sound" class="runner-control tool" type="button" aria-pressed="false" hidden>${icon("mute")}<span>Звук</span></button>
         <button id="runner-horn" class="runner-control tool" type="button" hidden>${icon("horn")}<span>Посигналить</span></button>
         <button id="runner-thermos" class="runner-control tool" type="button" aria-keyshortcuts="T" hidden>${icon("thermos")}<span>Термос · T</span></button>
+        <button id="runner-skip" class="runner-control tool" type="button" aria-keyshortcuts="S" aria-pressed="false" hidden>${icon("skip")}<span>Пропустить · S</span></button>
         <span id="runner-gear" class="runner-gear" hidden></span>
         ${standalone ? "" : '<a class="runner-permalink" href="./game.html">Открыть игру отдельно ↗</a>'}
         <p id="runner-status" role="status"></p>
@@ -52,6 +54,7 @@
   const sound = document.getElementById("runner-sound");
   const horn = document.getElementById("runner-horn");
   const thermosButton = document.getElementById("runner-thermos");
+  const skipButton = document.getElementById("runner-skip");
   const gear = document.getElementById("runner-gear");
   const pickupHint = document.getElementById("runner-pickup-hint");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -85,7 +88,13 @@
     "Объезд был бы дольше.",
     "Стакан держите вертикально.",
   ]);
-  const pickups = phraseBank([
+  const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
+  const pickups = (filling) => pickOne(filling.gross ? [
+    `${filling.name}. Ну и аппетит у вас.`,
+    `${filling.name}. Я такое не ем, а вы решайте сами.`,
+    `${filling.name}. Серьёзно? Ладно, я не прокурор.`,
+    `${filling.name}. Давайте так: вы его, но в багажнике.`,
+  ] : [
     "В машине есть нельзя.",
     "Вы ещё потолок умудрились испачкать.",
     "Я взял на двоих. Оба мне.",
@@ -99,6 +108,12 @@
     "Упакуйте отдельно. Я потом всё равно съем.",
     "Крошки на коврике. Как они туда вообще попали?",
   ]);
+  const skipLines = (filling) => pickOne([
+    `${filling.name} проскочили. Осуждаю, но уважаю.`,
+    `Мимо ${filling.name.toLowerCase()}. Зато несёмся.`,
+    "Решили не рисковать? Я тоже бы не рискнул.",
+    "Пропустили штрудель! Это уже какая-то диета.",
+  ]);
   const stuckLines = phraseBank([
     "Вы должны мне за химчистку.",
     "Так. Достаю лебёдку.",
@@ -109,16 +124,37 @@
     "Опять потолок. Вы как до него достаёте?",
     "Всё, толкать идём. Кто без сменной обуви?",
   ]);
-  const flavors = [
+  const fillings = [
     { name: "Яблочный штрудель", fillingColor: "#dfad62", textureTint: "#ffffff" },
     { name: "Вишнёвый штрудель", fillingColor: "#b3314d", textureTint: "#e8588a" },
     { name: "Штрудель с маком", fillingColor: "#514664", textureTint: "#9380bf" },
+    { name: "Сдобная особа с маком", fillingColor: "#6a5b7d", textureTint: "#b2a1c9", fiftyFifty: true },
+    { name: "Сдобная особа с лимоном", fillingColor: "#e0c24f", textureTint: "#f4e69b", gross: true },
+    { name: "Штрудель с селёдкой", fillingColor: "#7d8b94", textureTint: "#bcc9d1", gross: true },
+    { name: "Штрудель с чесноком", fillingColor: "#e6dfc3", textureTint: "#f2ecd6", gross: true },
+    { name: "Штрудель с тушёнкой", fillingColor: "#8a5a3b", textureTint: "#b08258", gross: true },
+    { name: "Штрудель с говном", fillingColor: "#64472c", textureTint: "#8a6238", gross: true },
   ];
+  let lastFilling = -1;
+  function pickFilling() {
+    let index;
+    do {
+      index = Math.floor(Math.random() * fillings.length);
+    } while (index === lastFilling);
+    lastFilling = index;
+    return fillings[index];
+  }
   const quicheLines = phraseBank([
     "Киш? Я думал, вы опять про музыку.",
     "КиШ, ДДТ, Sabaton. Можно хоть до обеда без плейлиста?",
-    "Би-2? Возраст Христа!!!",
+    "Би-2, «Компромисс»! Возраст Христа! На 33-летие такое заказывать — красиво.",
     "Киш возьмём. Но в таблицу запишите, что это пирог.",
+  ]);
+  const winchRecoveryLines = phraseBank([
+    "Ну вот. А говорили, зачем мне лебёдка.",
+    "Помните Селигер? Тоже из болота тянули. Лебёдка справится.",
+    "Селигер не Селигер, а вытаскиваемся по-прежнему красиво.",
+    "На Селигере вы вместе тянули. Тут я с лебёдкой один справлюсь.",
   ]);
   const route = [
     { loot: "strudel" },
@@ -158,7 +194,9 @@
   let hasThermos = false;
   let slowRemaining = 0;
   let recoveryRemaining = 0;
-  let flavorIndex = 0;
+  let filling = pickFilling();
+  let skipArmed = false;
+  let boostRemaining = 0;
   let travel = 0;
   let scene;
   let runnerVisible = false;
@@ -206,22 +244,32 @@
   }
 
   function updatePickupHint() {
-    const hint = lootTaken ? "" : pickupHints[currentLoot()];
-    pickupHint.textContent = hint || "";
-    pickupHint.hidden = !hint;
+    const loot = currentLoot();
+    const hint = lootTaken ? "" : loot === "strudel" && filling.gross
+      ? `${filling.name} · пропусти (S), если брезгуешь`
+      : pickupHints[loot];
+    pickupHint.textContent = hint || (loot === "strudel" && !lootTaken ? filling.name : "");
+    pickupHint.hidden = !pickupHint.textContent;
   }
 
   function updateEquipment() {
     thermosButton.hidden = !hasThermos;
     thermosButton.disabled = state !== "playing" || slowRemaining > 0;
-    gear.textContent = [hasWinch && "Лебёдка готова", slowRemaining > 0 && "Термос открыт"].filter(Boolean).join(" · ");
+    skipButton.hidden = !(state === "playing" && !lootTaken && currentLoot() === "strudel");
+    skipButton.disabled = state !== "playing";
+    skipButton.setAttribute("aria-pressed", String(skipArmed));
+    gear.textContent = [
+      hasWinch && "Лебёдка готова",
+      slowRemaining > 0 && "Термос открыт",
+      boostRemaining > 0 && "Ускорение",
+    ].filter(Boolean).join(" · ");
     gear.hidden = !gear.textContent;
   }
 
   function paint() {
     const loot = currentLoot();
     const recovering = recoveryRemaining > 0;
-    const flavor = flavors[flavorIndex];
+    const flavor = filling;
     if (scene) {
       const mood = state === "finished" ? "soggy" : travel - pickupTravel < 170 ? "snack" : "ready";
       scene.draw({
@@ -267,6 +315,17 @@
       box("#fff5db", puddleX + 15, ground - 97, 7, 2);
       box("#fff5db", puddleX + 27, ground - 97, 8, 2);
       box(flavor.fillingColor, puddleX + 15, ground - 86, 21, 4);
+      if (loot === "strudel") {
+        const label = flavor.gross ? `⚠ ${flavor.name}` : flavor.name;
+        const bob = Math.sin(travel / 42) * 2;
+        ctx.font = "600 12px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#3c2c1e";
+        ctx.fillText(label, puddleX + 25, ground - 112 + bob);
+        ctx.fillStyle = flavor.gross ? "#a33a26" : "#7a5b30";
+        ctx.fillText(label, puddleX + 25, ground - 113 + bob);
+        ctx.textAlign = "start";
+      }
     }
 
     if (!lootTaken && loot === "choice") {
@@ -382,11 +441,19 @@
       status.textContent = "Пасхалка найдена · киш";
       speak(quicheLines(), [392, 523, 659]);
     } else {
-      pickupTravel = travel;
-      collected++;
-      updateScore();
-      status.textContent = `+1 · ${flavors[flavorIndex].name}`;
-      speak(collected === 7 ? "Сикс-севен? Я просил просто посчитать." : pickups(), [392, 523, 659]);
+      if (skipArmed) {
+        skipArmed = false;
+        boostRemaining = 4;
+        updateEquipment();
+        status.textContent = `Пропущено · ${filling.name} · ускорение`;
+        speak(skipLines(filling), [262, 330]);
+      } else {
+        pickupTravel = travel;
+        collected++;
+        updateScore();
+        status.textContent = `+1 · ${filling.name}`;
+        speak(collected === 7 ? "Сикс-севен? Я просил просто посчитать." : pickups(filling), [392, 523, 659]);
+      }
     }
     updateEquipment();
   }
@@ -400,6 +467,13 @@
     speak("Горячий. Не торопимся.", [330, 262]);
   }
 
+  function toggleSkip() {
+    if (state !== "playing" || lootTaken || currentLoot() !== "strudel") return;
+    skipArmed = !skipArmed;
+    updateEquipment();
+    status.textContent = skipArmed ? `${filling.name} пропустим. Ускорение вместо очков.` : "Выберем как обычно: прыжок за штруделем.";
+  }
+
   function drawFrame(now) {
     if (state !== "playing") return;
     const dt = lastTime === undefined ? 0 : Math.min((now - lastTime) / 1000, 0.035);
@@ -408,11 +482,12 @@
     const step = dt * (slowed ? .55 : 1) * (recoveryRemaining > 0 ? .66 : 1);
     slowRemaining = Math.max(0, slowRemaining - dt);
     recoveryRemaining = Math.max(0, recoveryRemaining - dt);
+    boostRemaining = Math.max(0, boostRemaining - dt);
     if (slowed && slowRemaining === 0) {
       updateEquipment();
       if (status.textContent === "Трасса замедлена на 3 секунды.") status.textContent = "Обычная скорость.";
     }
-    const speed = 305 + Math.min(collected * 17, 200);
+    const speed = (355 + Math.min(collected * 22, 240)) * (boostRemaining > 0 ? 1.35 : 1);
     const previousX = puddleX;
     travel += speed * step;
     puddleX -= speed * step;
@@ -432,7 +507,7 @@
         recoveryRemaining = .8;
         updateEquipment();
         status.textContent = "Лебёдка вытянула джип. Едем дальше!";
-        speak("Ну вот. А говорили, зачем мне лебёдка.", [246, 330, 440]);
+        speak(winchRecoveryLines(), [246, 330, 440]);
       } else {
         endRun();
         paint();
@@ -442,9 +517,11 @@
     if (puddleX < -55) {
       puddleX = width + 15;
       lootTaken = false;
-      flavorIndex = (flavorIndex + 1) % flavors.length;
+      filling = pickFilling();
+      skipArmed = false;
       segmentIndex = (segmentIndex + 1) % route.length;
       updatePickupHint();
+      updateEquipment();
       if (route[segmentIndex].roadside) speak(route[segmentIndex].roadside);
     }
     paint();
@@ -486,13 +563,15 @@
       hasThermos = false;
       slowRemaining = 0;
       recoveryRemaining = 0;
+      filling = pickFilling();
+      skipArmed = false;
+      boostRemaining = 0;
       updatePickupHint();
       travel = 0;
       pickupTravel = -Infinity;
       hornCount = 0;
       horn.setAttribute("aria-disabled", "false");
       updateScore();
-      flavorIndex = departure % flavors.length;
       speak(departures(), [262, 330, 392]);
       departure++;
       runner.dispatchEvent(new CustomEvent("rally:started"));
@@ -549,7 +628,8 @@
     document.addEventListener("keydown", (event) => {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       const opensThermos = event.code === "KeyT";
-      if (!opensThermos && event.key !== "ArrowUp" && event.key !== " ") return;
+      const armsSkip = event.code === "KeyS";
+      if (!opensThermos && !armsSkip && event.key !== "ArrowUp" && event.key !== " ") return;
       const target = event.target;
       if (!(target instanceof Element)) return;
       const focusedGame = target === canvas || target === action;
@@ -558,15 +638,21 @@
       if (!focusedGame && (!onScreen || (!standalone && state !== "playing"))) return;
       if (!focusedGame && target.closest("a, button, input, select, textarea, summary, dialog, [contenteditable]")) return;
       if (opensThermos && !hasThermos) return;
+      if (armsSkip && (state !== "playing" || lootTaken || currentLoot() !== "strudel")) return;
       event.preventDefault();
       if (!event.repeat) {
         if (opensThermos) useThermos();
+        else if (armsSkip) toggleSkip();
         else activate();
       }
     });
     action.onclick = activate;
     thermosButton.onclick = () => {
       useThermos();
+      canvas.focus({ preventScroll: true });
+    };
+    skipButton.onclick = () => {
+      toggleSkip();
       canvas.focus({ preventScroll: true });
     };
     if (globalThis.AudioContext) {
