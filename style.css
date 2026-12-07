@@ -131,6 +131,20 @@ h2 { font-size: clamp(2rem, 4.6vw, 4rem); }
 #runner-sound[aria-pressed=true] { border-color: var(--red); color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
 #runner-status { margin-block: 0; color: var(--soft-ink); }
 .runner-gear { color: var(--red); font-size: .86rem; font-weight: 700; }
+.runner-trunk {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.65rem;
+  padding: .18rem .55rem;
+  border: 1px solid var(--red);
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--red);
+  font-size: .8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 #runner-thermos { border-color: var(--red); color: var(--red); }
 #runner-thermos:disabled { opacity: .52; cursor: default; }
 

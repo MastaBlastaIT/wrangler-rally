@@ -37,6 +37,7 @@
         <button id="runner-thermos" class="runner-control tool" type="button" aria-keyshortcuts="T" hidden>${icon("thermos")}<span>Термос · T</span></button>
         <button id="runner-skip" class="runner-control tool" type="button" aria-keyshortcuts="S" aria-pressed="false" hidden>${icon("skip")}<span>Пропустить · S</span></button>
         <span id="runner-gear" class="runner-gear" hidden></span>
+        <span id="runner-trunk" class="runner-trunk" hidden></span>
         ${standalone ? "" : '<a class="runner-permalink" href="./game.html">Открыть игру отдельно ↗</a>'}
         <p id="runner-status" role="status"></p>
       </div>
@@ -56,6 +57,7 @@
   const thermosButton = document.getElementById("runner-thermos");
   const skipButton = document.getElementById("runner-skip");
   const gear = document.getElementById("runner-gear");
+  const trunk = document.getElementById("runner-trunk");
   const pickupHint = document.getElementById("runner-pickup-hint");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const jeep = new Image();
@@ -183,6 +185,32 @@
     "Одного раза было достаточно.",
     "Ты офигел? Выруби своё говно.",
   ];
+  const trunkMilestoneLines = {
+    10: [
+      "Десять. Влезло десять. Я же говорил — влезет вообще что угодно.",
+      "Десять штук. Багажник не пикнул. Я был прав.",
+    ],
+    25: [
+      "Двадцать пять. Влезло уже двадцать пять. Я был прав.",
+      "Двадцать пять. Я же говорил, что влезет. Влезло.",
+    ],
+    50: [
+      "Пятьдесят. Полсотни в багажнике, а подвеска даже не спросила.",
+      "Пятьдесят. Багажник больше машины. Так и задумано.",
+    ],
+    100: [
+      "Сто. Багажник официально больше машины. Я не удивлён.",
+      "Сто штук. Влезет и следующая партия. Я проверял.",
+    ],
+  };
+  const trunkMilestone = (count) => {
+    if (!(count === 10 || count === 25 || count === 50 || (count >= 100 && count % 50 === 0))) return "";
+    const lines = trunkMilestoneLines[count] || [
+      `${count}. Влезло. Я же говорил — влезет вообще что угодно.`,
+      `${count}. Багажник жив, подвеска молчит. Я был прав.`,
+    ];
+    return pickOne(lines);
+  };
 
   let state = "ready";
   let loadingScene = Boolean(ctx);
@@ -190,6 +218,7 @@
   let departure = 0;
   let best = 0;
   let collected = 0;
+  let trunkCount = 0;
   let jumpHeight = 0;
   let velocity = 0;
   let puddleX = width - 95;
@@ -271,6 +300,18 @@
     gear.hidden = !gear.textContent;
   }
 
+  function updateTrunk() {
+    trunk.textContent = `Влезло: ${trunkCount}`;
+    trunk.hidden = trunkCount === 0;
+  }
+
+  function addToTrunk() {
+    trunkCount++;
+    updateTrunk();
+    const line = trunkMilestone(trunkCount);
+    if (line) speak(line, [349, 440, 523]);
+  }
+
   function paint() {
     const loot = currentLoot();
     const recovering = recoveryRemaining > 0;
@@ -279,7 +320,7 @@
       const mood = state === "finished" ? "soggy" : travel - pickupTravel < 170 ? "snack" : "ready";
       scene.draw({
         jeepX, obstacleX: puddleX, jumpHeight, velocity, travel, pastryTaken: lootTaken,
-        mood, pickupTravel, idleBlink, flavor, loot, recovering,
+        mood, pickupTravel, idleBlink, flavor, loot, recovering, trunkCount,
       });
       return;
     }
@@ -365,6 +406,25 @@
       box("#242923", jeepX - 34, ground - 12 - jumpHeight, 14, 12);
       box("#242923", jeepX + 20, ground - 12 - jumpHeight, 14, 12);
     }
+    const jeepHeight = jeep.complete && jeep.naturalWidth ? 111 * jeep.naturalHeight / jeep.naturalWidth : 44;
+    paintTrunkLoad(jeepX - 36, ground - jumpHeight - jeepHeight + 7);
+  }
+
+  function paintTrunkLoad(x, baseY) {
+    if (!trunkCount) return;
+    const palette = ["#b06b2d", "#e7ad63", "#863b36", "#3d453b", "#dfa944", "#6a5b7d", "#7d8b94", "#e6dfc3"];
+    const visible = Math.min(trunkCount, 8);
+    for (let i = 0; i < visible; i++) {
+      const row = Math.floor(i / 2);
+      const column = i % 2;
+      const w = 11 - row;
+      const h = 7;
+      const bx = x + column * (w - 1) - row * 2;
+      const by = baseY - (row + 1) * (h - 1) - (column ? 1 : 0);
+      box(palette[i % palette.length], bx, by, w, h);
+      box("#fff5db", bx + 1, by + 1, w - 2, 1);
+    }
+    if (trunkCount > 8) box("#354d50", x - 2, baseY - 26, 21, 2);
   }
 
   function updateScore() {
@@ -437,14 +497,17 @@
       hasWinch = true;
       status.textContent = "Лебёдка взята. Сама вытянет из одной лужи.";
       speak("Трос взял. Не просили, но потом спасибо скажете.", [330, 440]);
+      addToTrunk();
     } else if (loot === "thermos") {
       hasThermos = true;
       status.textContent = "Термос взят. Нажми T или кнопку перед прыжком.";
       speak("Термос мой. Крышку не потеряйте.", [330, 440]);
+      addToTrunk();
     } else if (loot === "quiche") {
       pickupTravel = travel;
       status.textContent = "Пасхалка найдена · киш";
       speak(quicheLines(), [392, 523, 659]);
+      addToTrunk();
     } else {
       if (skipArmed) {
         skipArmed = false;
@@ -458,6 +521,7 @@
         updateScore();
         status.textContent = `+1 · ${filling.name}`;
         speak(collected === 7 ? "Сикс-севен? Я просил просто посчитать." : pickups(filling), [392, 523, 659]);
+        addToTrunk();
       }
     }
     updateEquipment();
@@ -559,6 +623,7 @@
     }
     if (state !== "paused") {
       collected = 0;
+      trunkCount = 0;
       jumpHeight = 0;
       velocity = 0;
       puddleX = width - 95;
@@ -577,6 +642,7 @@
       hornCount = 0;
       horn.setAttribute("aria-disabled", "false");
       updateScore();
+      updateTrunk();
       speak(departures(), [262, 330, 392]);
       departure++;
       runner.dispatchEvent(new CustomEvent("rally:started"));

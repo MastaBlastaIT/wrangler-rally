@@ -243,6 +243,28 @@ function buildSupplies() {
   return { winch, thermos, pie };
 }
 
+function buildTrunk() {
+  const load = new T.Group();
+  const crates = [];
+  const palette = ["#b06b2d", "#e7ad63", "#863b36", "#3d453b", "#dfa944", "#6a5b7d", "#7d8b94"];
+  const materials = palette.map((color) => surface(color, .84));
+  const slots = [
+    [-1.11, 1.80, -.02, .52, .34, .54],
+    [-.59, 1.77, .12, .46, .28, .48],
+    [-1.16, 2.07, .10, .42, .26, .44],
+    [-.63, 2.03, -.11, .50, .30, .50],
+    [-.98, 2.33, .03, .40, .26, .42],
+    [-.50, 1.77, -.34, .38, .24, .40],
+  ];
+  slots.forEach(([x, y, z, w, h, d], index) => {
+    const crate = addMesh(load, bevelBox(w, h, d, .03), materials[index % materials.length], x, y, z);
+    crate.castShadow = true;
+    crate.rotation.y = index % 2 ? -.16 : .12;
+    crates.push(crate);
+  });
+  return { group: load, crates };
+}
+
 export function createRunnerScene(canvas, onTexture) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "low-power" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -295,6 +317,8 @@ export function createRunnerScene(canvas, onTexture) {
 
   const { car, wheels, face } = wrangler();
   scene.add(car);
+  const trunkCargo = buildTrunk();
+  car.add(trunkCargo.group);
   const puddleShape = new T.Shape();
   puddleShape.moveTo(-.88, 0);
   puddleShape.bezierCurveTo(-.97, -.53, .2, -.75, .57, -.52);
@@ -329,12 +353,14 @@ export function createRunnerScene(canvas, onTexture) {
     camera.updateProjectionMatrix();
   }
 
-  function draw({ jeepX, obstacleX, jumpHeight, velocity, travel, pastryTaken, mood, pickupTravel, idleBlink, flavor, loot = "strudel", recovering = false }) {
+  function draw({ jeepX, obstacleX, jumpHeight, velocity, travel, pastryTaken, mood, pickupTravel, idleBlink, flavor, loot = "strudel", recovering = false, trunkCount = 0 }) {
     const jumping = jumpHeight > 0;
     const soggy = mood === "soggy";
     car.position.set(world(jeepX), jumpHeight * .02, .23);
     car.rotation.z = jumping ? T.MathUtils.clamp(velocity / 1300, -.25, .26) : soggy ? -.13 : Math.sin(travel * .045) * .025;
     car.scale.set(jumping ? .99 : 1, jumping ? 1 + .16 * Math.min(jumpHeight / 90, 1) : soggy ? .80 : 1, 1);
+    const stash = Math.min(trunkCount, trunkCargo.crates.length);
+    trunkCargo.crates.forEach((crate, index) => { crate.visible = index < stash; });
     const excited = jumping || mood === "snack";
     const blinking = idleBlink || (!jumping && !soggy && travel % 625 > 602);
     face.eyes.scale.y = blinking ? .09 : excited ? 1.07 : soggy ? .78 : 1;
