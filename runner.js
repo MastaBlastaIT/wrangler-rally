@@ -89,7 +89,12 @@
     "Стакан держите вертикально.",
   ]);
   const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
-  const pickups = (filling) => pickOne(filling.gross ? [
+  const pickups = (filling) => pickOne(filling.fiftyFifty ? [
+    `${filling.name}. Кому-то шедевр, кому-то просто комки. Это рулетка.`,
+    `${filling.name}. Делим 50/50: пополам радость и разочарование.`,
+    `${filling.name}. Повидло и финики внутри. Угадай, что достанется.`,
+    `${filling.name}. Согласен с оценкой 50/50. Ставлю на свои.`,
+  ] : filling.gross ? [
     `${filling.name}. Ну и аппетит у вас.`,
     `${filling.name}. Я такое не ем, а вы решайте сами.`,
     `${filling.name}. Серьёзно? Ладно, я не прокурор.`,
