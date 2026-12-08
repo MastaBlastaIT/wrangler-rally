@@ -246,23 +246,76 @@ function buildSupplies() {
 function buildTrunk() {
   const load = new T.Group();
   const crates = [];
-  const palette = ["#b06b2d", "#e7ad63", "#863b36", "#3d453b", "#dfa944", "#6a5b7d", "#7d8b94"];
-  const materials = palette.map((color) => surface(color, .84));
   const slots = [
-    [-1.11, 1.80, -.02, .52, .34, .54],
-    [-.59, 1.77, .12, .46, .28, .48],
-    [-1.16, 2.07, .10, .42, .26, .44],
-    [-.63, 2.03, -.11, .50, .30, .50],
-    [-.98, 2.33, .03, .40, .26, .42],
-    [-.50, 1.77, -.34, .38, .24, .40],
+    // Bottom row: big pieces sit on the roof rack (rack top ≈ y 1.69).
+    { w: 1.02, h: .24, d: .80, x: -.74, z: 0, color: "#7a5537", rotY: .03, shape: "box" },
+    { w: .58, h: .20, d: .56, x: .12, z: .08, color: "#3f4b3d", rotY: -.06, shape: "roll" },
+    { w: .44, h: .20, d: .40, x: -1.30, z: -.06, color: "#5b6570", rotY: .05, shape: "box" },
+    // Second layer.
+    { w: .78, h: .20, d: .66, x: -.74, z: .02, color: "#43503f", rotY: -.04, shape: "box" },
+    { w: .46, h: .18, d: .44, x: -.12, z: -.10, color: "#8a6a42", rotY: .07, shape: "box" },
+    // Top: smallest piece.
+    { w: .40, h: .16, d: .38, x: -.74, z: .04, color: "#9c4c3c", rotY: -.03, shape: "box" },
   ];
-  slots.forEach(([x, y, z, w, h, d], index) => {
-    const crate = addMesh(load, bevelBox(w, h, d, .03), materials[index % materials.length], x, y, z);
+  slots.forEach((slot) => {
+    const geometry = slot.shape === "roll"
+      ? new T.CylinderGeometry(slot.d / 2, slot.d / 2, slot.w, 18).rotateZ(Math.PI / 2)
+      : bevelBox(slot.w, slot.h, slot.d, .035);
+    const crate = addMesh(load, geometry, surface(slot.color, .9), slot.x, 1.69 + slot.h / 2, slot.z);
     crate.castShadow = true;
-    crate.rotation.y = index % 2 ? -.16 : .12;
+    crate.rotation.y = slot.rotY;
     crates.push(crate);
   });
-  return { group: load, crates };
+  // Two tie-down straps over the whole pile, always visible once the rack has cargo.
+  const strap = surface("#2c2f2c", .85);
+  const straps = [
+    addMesh(load, bevelBox(.06, .025, 1.06, .008), strap, -.92, 2.06, 0),
+    addMesh(load, bevelBox(.06, .025, 1.06, .008), strap, -.30, 2.06, 0),
+  ];
+  crates.straps = straps;
+  return { group: load, crates, straps };
+}
+
+function buildNameTag() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  const texture = new T.CanvasTexture(canvas);
+  texture.colorSpace = T.SRGBColorSpace;
+  const sprite = new T.Sprite(new T.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false }));
+  sprite.scale.set(2.35, .5, 1);
+  return { sprite, canvas, ctx, texture, text: "" };
+}
+
+function paintNameTag(tag, text, gross) {
+  const { ctx, canvas, texture } = tag;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.font = "600 44px 'Golos Text', Arial, sans-serif";
+  const label = text.length > 24 ? `${text.slice(0, 23)}…` : text;
+  const width = Math.min(ctx.measureText(label).width + 56, 504);
+  const x = (canvas.width - width) / 2;
+  const y = 18;
+  const height = 92;
+  const radius = 22;
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + width, y, x + width, y + height, radius);
+  ctx.arcTo(x + width, y + height, x, y + height, radius);
+  ctx.arcTo(x, y + height, x, y, radius);
+  ctx.arcTo(x, y, x + width, y, radius);
+  ctx.closePath();
+  ctx.fillStyle = gross ? "rgba(146, 50, 32, .92)" : "rgba(250, 243, 225, .92)";
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = gross ? "rgba(255, 214, 190, .9)" : "rgba(122, 91, 48, .85)";
+  ctx.stroke();
+  ctx.fillStyle = gross ? "#fff4e6" : "#3c2c1e";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, canvas.width / 2, y + height / 2 + 2);
+  texture.needsUpdate = true;
+  tag.text = text;
 }
 
 export function createRunnerScene(canvas, onTexture) {
@@ -319,6 +372,8 @@ export function createRunnerScene(canvas, onTexture) {
   scene.add(car);
   const trunkCargo = buildTrunk();
   car.add(trunkCargo.group);
+  const nameTag = buildNameTag();
+  scene.add(nameTag.sprite);
   const puddleShape = new T.Shape();
   puddleShape.moveTo(-.88, 0);
   puddleShape.bezierCurveTo(-.97, -.53, .2, -.75, .57, -.52);
@@ -351,8 +406,10 @@ export function createRunnerScene(canvas, onTexture) {
   const WEATHER_FOG = {
     clear: null,
     rain: { near: 15, far: 33 },
-    fog: { near: 5, far: 14 },
-    snow: { near: 11, far: 28 },
+    // Distance to the car is about 17 world units; the fog must peak in the trees,
+    // not on the jeep itself.
+    fog: { near: 10, far: 32 },
+    snow: { near: 13, far: 32 },
   };
   const hemi = scene.children.find((child) => child.isHemisphereLight);
 
@@ -483,6 +540,7 @@ export function createRunnerScene(canvas, onTexture) {
     car.scale.set(jumping ? .99 : 1, jumping ? 1 + .16 * Math.min(jumpHeight / 90, 1) : soggy ? .80 : 1, 1);
     const stash = Math.min(trunkCount, trunkCargo.crates.length);
     trunkCargo.crates.forEach((crate, index) => { crate.visible = index < stash; });
+    trunkCargo.straps.forEach((strap) => { strap.visible = stash > 0; });
     updateWeather(weather, travel);
     const excited = jumping || mood === "snack";
     const blinking = idleBlink || (!jumping && !soggy && travel % 625 > 602);
@@ -521,6 +579,12 @@ export function createRunnerScene(canvas, onTexture) {
     pie.position.set(puddle.position.x, 1.79 + float, .23);
     pie.rotation.x = .33;
     pie.rotation.y = .3 + travel * .013;
+    const tagText = loot === "thermos" ? "Термос с горячим"
+      : loot === "quiche" ? "Киш, это пирог"
+        : `${flavor?.gross ? "⚠ " : ""}${flavor?.name ?? "Штрудель"}${loot === "choice" ? " или лебёдка" : ""}`;
+    nameTag.sprite.visible = !pastryTaken;
+    nameTag.sprite.position.set(puddle.position.x, 2.35 + float * .6, .23);
+    if (tagText !== nameTag.text) paintNameTag(nameTag, tagText, Boolean(flavor?.gross));
     cable.visible = recovering;
     cable.position.set(world(jeepX) + 2.03, .4, .69);
     filling.color.set(filling.map ? flavor?.textureTint ?? "#ffffff" : flavor?.fillingColor ?? "#cd923f");

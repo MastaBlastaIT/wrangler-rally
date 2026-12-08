@@ -214,7 +214,7 @@
   const pickupHints = {
     thermos: "Термос · запас замедления",
     choice: "Низкий прыжок: штрудель · высокий: лебёдка",
-    quiche: "Редкая находка · киш",
+    quiche: "Редкая находка · киш (это пирог)",
   };
   const hornLines = [
     "Сигнал работает. Проверили.",
@@ -704,6 +704,8 @@
   function startPhotoStop() {
     photoDone = true;
     photoT = 4;
+    jumpHeight = 0;
+    velocity = 0;
     status.textContent = "Остановка на поле: фото.";
     setTimeout(() => {
       if (state === "playing") speak(pickOne(photoLines.start), [330, 392]);
@@ -982,7 +984,7 @@
       renderState.hidden = false;
       const timeout = setTimeout(() => finishIntro(false), 6500);
       try {
-        const { createRunnerScene } = await import("./runner-scene.js?v=renegade");
+        const { createRunnerScene } = await import("./runner-scene.js?v=lug");
         if (!loadingScene) return;
         const nextCanvas = canvas.cloneNode(false);
         const nextScene = createRunnerScene(nextCanvas, paint);
