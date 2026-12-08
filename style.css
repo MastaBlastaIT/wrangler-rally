@@ -114,6 +114,7 @@ h2 { font-size: clamp(2rem, 4.6vw, 4rem); }
   border: 1px solid var(--cream);
 }
 .runner-geo:hover, .runner-geo:focus-visible { text-decoration: underline; }
+.runner-stage:has(.runner-geo:not([hidden])) .runner-reaction { max-width: calc(100% - 8.5rem); }
 .runner-photo {
   position: absolute;
   inset: 0;
