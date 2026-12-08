@@ -174,8 +174,12 @@
     { name: "Штрудель с тушёнкой", fillingColor: "#8a5a3b", textureTint: "#b08258", gross: true },
     { name: "Штрудель с говном", fillingColor: "#64472c", textureTint: "#8a6238", gross: true },
   ];
+  // Debug seam for deterministic QA: globalThis.RALLY_DEBUG = { filling: index, renegade: boolean }.
+  const debugOverrides = () => globalThis.RALLY_DEBUG || {};
   let lastFilling = -1;
   function pickFilling() {
+    const forced = debugOverrides().filling;
+    if (Number.isInteger(forced) && fillings[forced]) return fillings[forced];
     let index;
     do {
       index = Math.floor(Math.random() * fillings.length);
@@ -411,7 +415,7 @@
   }
 
   function updateLives() {
-    livesChip.textContent = `Жизни: ${"♥".repeat(Math.max(0, lives))}`;
+    livesChip.textContent = `Жизни: ${"♥".repeat(Math.max(0, lives)) || "пусто"}`;
     livesChip.hidden = state === "ready";
   }
 
@@ -701,7 +705,9 @@
     photoDone = true;
     photoT = 4;
     status.textContent = "Остановка на поле: фото.";
-    speak(pickOne(photoLines.start), [330, 392]);
+    setTimeout(() => {
+      if (state === "playing") speak(pickOne(photoLines.start), [330, 392]);
+    }, 900);
   }
 
   function finishPhotoStop() {
@@ -772,7 +778,9 @@
       filling = pickFilling();
       segmentIndex = (segmentIndex + 1) % route.length;
       const road = route[segmentIndex];
-      strudelKicked = road.loot === "strudel" && filling.gross && grossSeen++ % 2 === 0;
+      const forcedKick = debugOverrides().renegade;
+      strudelKicked = road.loot === "strudel" && filling.gross
+        && (typeof forcedKick === "boolean" ? forcedKick : grossSeen++ % 2 === 0);
       if (strudelKicked) {
         boostRemaining = 4;
         status.textContent = "Ренегат выбил штрудель · ускорение";
@@ -794,6 +802,8 @@
     setAction("Прыгнуть", "jump");
     pause.hidden = false;
     updateEquipment();
+    updatePickupHint();
+    updateLives();
     status.textContent = "";
     frameId = requestAnimationFrame(drawFrame);
   }
