@@ -126,6 +126,12 @@
     "Всё. Я не повезу вас дальше. Выходите.",
     "Я честно терпел. Но всему есть предел.",
   ];
+  const slipLines = [
+    "Лужа поймала. Опять.",
+    "Машина снова купается. Я протестую молча.",
+    "Это не промах. Это разведка грунта.",
+    "Мокро, грязно, но жить можно. Пока.",
+  ];
   const spitLines = (filling) => pickOne([
     "Фу! Оно кусается!",
     `${filling.name}? Ну и химия.`,
@@ -300,6 +306,7 @@
   let grossSeen = 0;
   let strudelKicked = false;
   let photoT = 0;
+  let splashed = 0;
   let photoDone = false;
   let boostRemaining = 0;
   let travel = 0;
@@ -466,7 +473,7 @@
     const recovering = recoveryRemaining > 0;
     const flavor = filling;
     if (scene) {
-      const mood = state === "finished" ? "soggy" : travel - pickupTravel < 170 ? "snack" : "ready";
+      const mood = state === "finished" || splashed > 0 ? "soggy" : travel - pickupTravel < 170 ? "snack" : "ready";
       scene.draw({
         jeepX, obstacleX: puddleX, jumpHeight, velocity, travel, pastryTaken: lootTaken,
         mood, pickupTravel, idleBlink, flavor, loot, recovering, trunkCount, weather,
@@ -741,6 +748,7 @@
     const slowed = slowRemaining > 0;
     const step = dt * (slowed ? .55 : 1) * (recoveryRemaining > 0 ? .66 : 1);
     slowRemaining = Math.max(0, slowRemaining - dt);
+    splashed = Math.max(0, splashed - dt);
     recoveryRemaining = Math.max(0, recoveryRemaining - dt);
     boostRemaining = Math.max(0, boostRemaining - dt);
     if (slowed && slowRemaining === 0) {
@@ -769,9 +777,21 @@
         status.textContent = "Лебёдка вытянула джип. Едем дальше!";
         speak(winchRecoveryLines(), [246, 330, 440]);
       } else {
-        endRun();
-        paint();
-        return;
+        lives = Math.max(0, lives - 1);
+        streak = 0;
+        updateLives();
+        if (lives === 0) {
+          endRun(
+            collected ? `Увязли, попытки кончились, но штрудели спасены: ${collected}.` : "Увязли! И ни одной попытки в запасе. Закрыть лужу!",
+            pickOne(slipLines),
+          );
+          paint();
+          return;
+        }
+        recoveryRemaining = .8;
+        splashed = 2.2;
+        status.textContent = `Лужа! Жизнь минус. Осталось: ${lives}.`;
+        speak(pickOne(slipLines), [246, 330, 440]);
       }
     }
     if (puddleX < -55) {
@@ -842,6 +862,7 @@
       strudelKicked = false;
       photoT = 0;
       photoDone = false;
+      splashed = 0;
       stage.classList.remove("runner-stage--photo");
       photoFlash.hidden = true;
       photoFlash.style.opacity = "0";
