@@ -220,7 +220,7 @@
   const pickupHints = {
     thermos: "Термос · запас замедления",
     choice: "Низкий прыжок: штрудель · высокий: лебёдка",
-    quiche: "Редкая находка · киш (это пирог)",
+    quiche: "Редкая находка – киш – это пирог, а не то говно из ваших плейлистов",
   };
   const hornLines = [
     "Сигнал работает. Проверили.",
@@ -1005,7 +1005,7 @@
       renderState.hidden = false;
       const timeout = setTimeout(() => finishIntro(false), 6500);
       try {
-        const { createRunnerScene } = await import("./runner-scene.js?v=lug");
+        const { createRunnerScene } = await import("./runner-scene.js?v=dash");
         if (!loadingScene) return;
         const nextCanvas = canvas.cloneNode(false);
         const nextScene = createRunnerScene(nextCanvas, paint);
